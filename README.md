@@ -1,4 +1,4 @@
-# Panasonic PTZ Crestron
+# Panasonic AW-UE Crestron driver
 
 Bibliothèque SIMPL# pour piloter les caméras PTZ Panasonic depuis un processeur Crestron série 4, en IP ou en RS-422. Écrite pour l'**AW-UE50**.
 
@@ -89,7 +89,7 @@ python -m unittest discover tests
 
 ## Contact
 
-[Ouvrir une issue](https://github.com/Plessisoft/panasonic-ptz-crestron/issues), avec le modèle, le firmware et le type de connexion, sans mot de passe.
+[Ouvrir une issue](https://github.com/Plessisoft/Panasonic-aw_ue--crestron-driver/issues), avec le modèle, le firmware et le type de connexion, sans mot de passe.
 
 ## Licence
 
