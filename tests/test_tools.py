@@ -32,7 +32,8 @@ class FakeCamera:
         self.presets, self.recalled = {}, "00"
         self.names, self.mode, self.tracking, self.mode_since = {"99": "Porte"}, "0", "0", 0
         self.old_firmware, self.notify_port = False, None
-        self.electronic, self.tally = False, "0"
+        self.electronic, self.tally = "", "0"
+        self.framing = {"98": "0", "99": "0"}
 
     def advance(self):
         now = time.monotonic()
@@ -59,9 +60,19 @@ class FakeCamera:
             return self.answer(command, camera)
 
     def answer_ue4(self, c, camera):
-        """Ce que l'AW-UE4 fait autrement, d'apres sa specification. None : comme les autres."""
+        """Ce que les AW-UE4 et UE5 font autrement, d'apres leur specification. None : comme les autres."""
         if camera:
-            return {"QID": "OID:AW-UE4", "QSV": "OSV:V01.05"}.get(c, "ER1:" + c[:3])
+            if self.electronic == "AW-UE5" and c[1:4] == "SM:":
+                if c[0] == "O" and c[4:6] in self.framing:
+                    self.framing[c[4:6]] = c[7]
+                    return c
+                if c == "QSM:9A":
+                    return "OSM:9A:" + ("1" if self.framing == {"98": "1", "99": "1"} else "0")
+                if c == "QSM:9B":
+                    return "OSM:9B:0C"
+                if c[4:6] in self.framing:
+                    return "OSM:%s:%s" % (c[4:6], self.framing[c[4:6]])
+            return {"QID": "OID:" + self.electronic, "QSV": "OSV:V01.05"}.get(c, "ER1:" + c[:3])
         if c in ("GZ", "QSV") or re.match("F[0-9]|UPVS", c):
             return "eR1:" + c
         if c == "AXZ":
@@ -237,7 +248,7 @@ class ToolsTest(unittest.TestCase):
 
     def test_electronic_camera(self):
         fake = self.server.camera
-        fake.electronic, fake.pan, fake.zoom = True, 0x8000, 0x555
+        fake.electronic, fake.pan, fake.zoom = "AW-UE4", 0x8000, 0x555
         result = self.run_test(model="aw-ue4wg")
         self.assertEqual(("AW-UE4", "AW-UE4WG", "V01.05"),
                          (result["model"], result["reference"], result["firmware"]))
@@ -251,9 +262,18 @@ class ToolsTest(unittest.TestCase):
         with self.assertRaises(SystemExit):
             self.run_test(model="AW-UE4", connection="rs422")
 
+    def test_framing(self):
+        fake = self.server.camera
+        fake.electronic, fake.pan, fake.zoom = "AW-UE5", 0x8000, 0x555
+        result = self.run_test(model="AW-UE5WG", power=False)
+        self.assertEqual(("AW-UE5", "ok", "ok"), (result["model"], result["commands"]["Group framing"],
+                                                  result["commands"]["Preset recall"]))
+        self.assertEqual(({"98": "0", "99": "0"}, 0x555), (fake.framing, round(fake.zoom)))
+        self.assertAlmostEqual(0x8000, fake.pan, delta=0x20)
+
     def test_references(self):
         models = json.loads((ROOT / "models.json").read_text(encoding="utf-8"))
-        for name, expected in (("AW-UE40WEJ", "AW-UE40"), ("aw-ue4w", "AW-UE4"), ("AW-UE50", "AW-UE50"),
+        for name, expected in (("AW-UE40WEJ", "AW-UE40"), ("aw-ue4w", "AW-UE4"), ("AW-UE5WG", "AW-UE5"), ("AW-UE50", "AW-UE50"),
                                ("AW-UE150K", "AW-UE150"), ("AW-HE40", "AW-HE40")):
             self.assertEqual(expected, ptz_test.base_model(name, models)[0])
 

@@ -14,6 +14,9 @@ namespace PanasonicPtz
 
     public enum TrackingState { Off, Idle, Tracking, Lost }
 
+    /// <summary>Preset : cadre fixe choisi par la camera parmi ses trois cadres enregistres.</summary>
+    public enum FramingState { Off, Framing, Lost, Preset }
+
     public enum TrackingAngle { Off, FullBody, UpperBody }
 
     /// <summary>
@@ -73,6 +76,12 @@ namespace PanasonicPtz
 
         /// <summary>Off : fonction coupee. Idle : prete. Lost : sujet perdu.</summary>
         public TrackingState Tracking { get; private set; }
+
+        /// <summary>Cadrage automatique d'un groupe, AW-UE5 uniquement.</summary>
+        public FramingState Framing { get; private set; }
+
+        /// <summary>Nombre de personnes vues par le cadrage automatique.</summary>
+        public int DetectedPeople { get; private set; }
 
         public string Model { get; private set; }
         public string Firmware { get; private set; }
@@ -298,6 +307,25 @@ namespace PanasonicPtz
             if (!Missing(TrackingSupported, "suivi automatique")) Send("OSL:B7:" + (int)angle, true);
         }
 
+        /// <summary>Active la fonction si besoin, puis cadre automatiquement les personnes presentes.</summary>
+        public void StartFraming()
+        {
+            if (Missing(_model.HasFraming, "cadrage automatique")) return;
+            Send("OSM:98:1", true, "FramingMode");
+            Send("OSM:99:1", true, "Framing", 1, RetrySeconds);
+        }
+
+        public void StopFraming()
+        {
+            if (!Missing(_model.HasFraming, "cadrage automatique")) Send("OSM:99:0", true, "Framing");
+        }
+
+        /// <summary>Demarre le cadrage de lui-meme.</summary>
+        public void SetFramingAutoStart(bool on)
+        {
+            if (!Missing(_model.HasFraming, "cadrage automatique")) Send("OSM:A2:" + (on ? "1" : "0"), true);
+        }
+
         /// <summary>Signale une fonction que cette camera n'a pas, au lieu de lui envoyer la commande.</summary>
         private bool Missing(bool available, string feature)
         {
@@ -428,7 +456,8 @@ namespace PanasonicPtz
         /// <summary>Un cycle : alimentation, puis le reste si la camera est allumee.</summary>
         private Command NextPoll()
         {
-            string[] queries = _model.IsElectronic ? new[] { "O", "S", "APC", "AXZ" }
+            string[] queries = _model.HasFraming ? new[] { "O", "S", "APC", "AXZ", "@QSM:9A", "@QSM:9B" }
+                : _model.IsElectronic ? new[] { "O", "S", "APC", "AXZ" }
                 : TrackingSupported
                 ? new[] { "O", "S", "APC", "GZ", "@QAF", "@QSL:B6", "@QSL:BB" }
                 : new[] { "O", "S", "APC", "GZ", "@QAF" };
@@ -583,6 +612,9 @@ namespace PanasonicPtz
             else if (message.StartsWith("OSL:BB:") && Tracking != TrackingState.Off)
                 Tracking = message == "OSL:BB:1" ? TrackingState.Tracking
                     : message == "OSL:BB:2" ? TrackingState.Lost : TrackingState.Idle;
+            else if (message.StartsWith("OSM:9A:") && int.TryParse(message.Substring(7), out value))
+                Framing = value >= 3 ? FramingState.Preset : (FramingState)value;
+            else if (message.StartsWith("OSM:9B:")) DetectedPeople = Hex(message.Substring(7), DetectedPeople);
             else if (message.StartsWith("OSJ:35:") && message.Length >= 9
                      && int.TryParse(message.Substring(7, 2), out value))
             {

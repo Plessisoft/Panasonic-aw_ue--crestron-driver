@@ -41,9 +41,10 @@ namespace PanasonicPtz.Drivers
         public const bool HasPresetNames = %(names)s;
         public const bool HasTracking = %(tracking)s;
         public const bool IsElectronic = %(electronic)s;
+        public const bool HasFraming = %(framing)s;
 
         public %(cls)s(ICameraLink link, Action<string> log = null)
-            : base(new CameraModel("%(model)s", CommandGapMs, PowerOnSeconds, HasPresetNames, HasTracking, IsElectronic), link, log)
+            : base(new CameraModel("%(model)s", CommandGapMs, PowerOnSeconds, HasPresetNames, HasTracking, IsElectronic, HasFraming), link, log)
         {
         }
     }
@@ -68,7 +69,8 @@ def generate(models):
             "model": model, "cls": name, "specification": item["specification"],
             "gap": item["command_gap_ms"], "power_on": item["power_on_s"],
             "names": str(item["preset_names"]).lower(), "tracking": str(item["tracking"]).lower(),
-            "electronic": str(item.get("electronic_ptz", False)).lower()}
+            "electronic": str(item.get("electronic_ptz", False)).lower(),
+            "framing": str(item.get("framing", False)).lower()}
     return files
 
 

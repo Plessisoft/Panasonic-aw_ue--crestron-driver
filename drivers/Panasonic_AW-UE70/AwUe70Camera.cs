@@ -14,9 +14,10 @@ namespace PanasonicPtz.Drivers
         public const bool HasPresetNames = false;
         public const bool HasTracking = false;
         public const bool IsElectronic = false;
+        public const bool HasFraming = false;
 
         public AwUe70Camera(ICameraLink link, Action<string> log = null)
-            : base(new CameraModel("AW-UE70", CommandGapMs, PowerOnSeconds, HasPresetNames, HasTracking, IsElectronic), link, log)
+            : base(new CameraModel("AW-UE70", CommandGapMs, PowerOnSeconds, HasPresetNames, HasTracking, IsElectronic, HasFraming), link, log)
         {
         }
     }

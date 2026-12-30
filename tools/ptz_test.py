@@ -92,7 +92,7 @@ def base_model(name, models):
 class Camera:
     def __init__(self, link):
         self.link, self.times = link, []
-        self.electronic = False                  # AW-UE4 : zoom et firmware se lisent autrement
+        self.electronic = False                  # AW-UE4 et UE5 : zoom et firmware se lisent autrement
 
     def ask(self, command, camera=False):
         time.sleep(GAP)
@@ -268,6 +268,18 @@ def test_tracking(camera, commands):
         camera.ask(original, True)
 
 
+def test_framing(camera):
+    """Cadrage automatique : quelqu'un doit etre devant la camera."""
+    originals = [camera.ask("QSM:98", True), camera.ask("QSM:99", True)]
+    try:
+        camera.ask("OSM:98:1", True)
+        until(lambda: camera.ask("OSM:99:1", True) is not None, 5)
+        return until(lambda: camera.ask("QSM:9A", True)[-1] != "0", 10) is not None
+    finally:
+        camera.ask(originals[1], True)
+        camera.ask(originals[0], True)
+
+
 def test_presets(camera, number, commands, timings):
     code, origin = "%02d" % (number - 1), camera.position()
     commands["Preset save"] = outcome(lambda: camera.ask("M" + code) == "s" + code)
@@ -353,6 +365,12 @@ def run(args):
         commands["Tracking status"] = outcome(lambda: camera.ask("QSL:B6", True).startswith("OSL:B6:"))
     if args.tracking and commands.get("Tracking status") == "ok":
         test_tracking(camera, commands)
+    if args.tracking and any(m["model"] == model and m.get("framing") for m in models):
+        commands["Group framing"] = outcome(lambda: test_framing(camera))
+        camera.ask("AXZAAA")
+        settle(camera.zoom)
+        camera.ask("APC%04X%04X" % origin)
+        settle(camera.position)
     if args.preset:
         if not camera.electronic:
             commands["Preset name"] = outcome(lambda: test_preset_name(camera, args.preset))
@@ -381,7 +399,7 @@ def main():
     parser.add_argument("--preset", type=int, choices=range(1, 101), metavar="1-100",
                         help="teste les presets en ECRASANT ce numero")
     parser.add_argument("--notify-port", type=int, default=31004, help="port du PC, a ouvrir dans son pare-feu")
-    parser.add_argument("--tracking", action="store_true", help="active le suivi : se placer devant la camera")
+    parser.add_argument("--tracking", action="store_true", help="active le suivi ou le cadrage automatique : se placer devant la camera")
     parser.add_argument("--power", action="store_true", help="met en veille puis rallume")
     parser.add_argument("--output", type=pathlib.Path, default=ROOT / "results")
     args = parser.parse_args()

@@ -1,5 +1,6 @@
 [
   {"model": "AW-UE4", "year": null, "command_gap_ms": 130, "power_on_s": 30, "preset_names": false, "tracking": false, "electronic_ptz": true, "specification": "https://eww.pass.panasonic.co.jp/pro-av/support/content/guide/DEF/UE4/AW-UE4_InterfaceSpecification_E.pdf"},
+  {"model": "AW-UE5", "year": null, "command_gap_ms": 130, "power_on_s": 30, "preset_names": false, "tracking": false, "electronic_ptz": true, "framing": true, "specification": "https://eww.pass.panasonic.co.jp/pro-av/support/content/guide/DEF/UE5/InterfaceSpecification_E.pdf"},
   {"model": "AW-UE20", "year": null, "command_gap_ms": 40, "power_on_s": 30, "preset_names": false, "tracking": false, "specification": "https://eww.pass.panasonic.co.jp/pro-av/support/content/guide/DEF/UE20/AW-UE20HE20_InterfaceSpecification_E.pdf"},
   {"model": "AW-UE30", "year": null, "command_gap_ms": 40, "power_on_s": 30, "preset_names": true, "tracking": true, "specification": "https://eww.pass.panasonic.co.jp/pro-av/support/content/guide/DEF/UE80/AW-UE80UE50UE40_InterfaceSpecification_E.pdf"},
   {"model": "AW-UE40", "year": null, "command_gap_ms": 40, "power_on_s": 30, "preset_names": true, "tracking": true, "specification": "https://eww.pass.panasonic.co.jp/pro-av/support/content/guide/DEF/UE80/AW-UE80UE50UE40_InterfaceSpecification_E.pdf"},

@@ -18,12 +18,15 @@ namespace PanasonicPtz
         public bool HasTracking { get; private set; }
 
         /// <summary>
-        /// Camera fixe qui recadre dans l'image (AW-UE4) : ni focus, ni vitesse de preset, ni RS-422.
+        /// Camera fixe qui recadre dans l'image (AW-UE4, AW-UE5) : ni focus, ni vitesse de preset, ni RS-422.
         /// </summary>
         public bool IsElectronic { get; private set; }
 
+        /// <summary>Cadrage automatique d'un groupe (AW-UE5).</summary>
+        public bool HasFraming { get; private set; }
+
         public CameraModel(string name, int commandGap, int powerOnSeconds, bool hasPresetNames, bool hasTracking,
-            bool isElectronic = false)
+            bool isElectronic = false, bool hasFraming = false)
         {
             Name = name;
             CommandGap = commandGap;
@@ -31,6 +34,7 @@ namespace PanasonicPtz
             HasPresetNames = hasPresetNames;
             HasTracking = hasTracking;
             IsElectronic = isElectronic;
+            HasFraming = hasFraming;
         }
     }
 }

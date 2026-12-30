@@ -15,6 +15,7 @@ Ce n'est pas un « Crestron Driver » au sens du SDK : le SDK V1 n'a pas de type
 | Modèle | Classe | Pause entre commandes | Noms de presets | Suivi automatique |
 |---|---|---|---|---|
 | AW-UE4 | `AwUe4Camera` | 130 ms | non | non |
+| AW-UE5 | `AwUe5Camera` | 130 ms | non | cadrage de groupe |
 | AW-UE20 | `AwUe20Camera` | 40 ms | non | non |
 | AW-UE30 | `AwUe30Camera` | 40 ms | oui | oui |
 | AW-UE40 | `AwUe40Camera` | 40 ms | oui | oui |
@@ -25,14 +26,16 @@ Ce n'est pas un « Crestron Driver » au sens du SDK : le SDK V1 n'a pas de type
 | AW-UE150 | `AwUe150Camera` | 40 ms | oui | non |
 | AW-UE160 | `AwUe160Camera` | 16 ms | oui | oui |
 
-Les lettres après le nom indiquent la couleur (W blanc, K noir) et la zone de vente : une **AW-UE40WEJ** utilise le driver AW-UE40, une AW-UE4WG le driver AW-UE4.
+Les lettres après le nom indiquent la couleur (W blanc, K noir) et la zone de vente : une **AW-UE40WEJ** utilise le driver AW-UE40, une AW-UE4WG le driver AW-UE4, une AW-UE5WG le driver AW-UE5.
 
-L'**AW-UE4** est une caméra fixe, qui se recadre dans l'image :
+L'**AW-UE4** et l'**AW-UE5** sont des caméras fixes, qui se recadrent dans l'image :
 
 - pan et tilt demandent d'avoir zoomé ;
 - IP uniquement, pas de RS-422 ;
 - focus fixe et pas de vitesse de preset : ces fonctions sont refusées par le driver, sans envoi à la caméra ;
-- sa spécification ne donne pas de pause entre commandes : 130 ms est une valeur prudente, à confirmer.
+- leur spécification ne donne pas de pause entre commandes : 130 ms est une valeur prudente, à confirmer.
+
+L'AW-UE5 cadre aussi un groupe automatiquement : `StartFraming`, `StopFraming`, `SetFramingAutoStart`. `Framing` donne l'état et `DetectedPeople` le nombre de personnes vues.
 
 Les autres valeurs viennent des spécifications Panasonic. Pour l'AW-UE160, le démarrage du suivi reste à confirmer. Chaque driver est un projet du dossier `drivers/`, et plusieurs modèles peuvent servir dans un même programme.
 
@@ -63,6 +66,7 @@ camera.RecallPreset(3);
 | Presets, de 1 à 100 | `RecallPreset`, `SavePreset`, `SetPresetSpeed` |
 | Noms des presets | `SetPresetName`, `GetPresetName`, `LoadPresetNames`, `ClearPresetName` |
 | Suivi automatique | `StartTracking`, `StopTracking`, `SetTrackingMode`, `SetTrackingAutoStart`, `SetTrackingAngle` |
+| Cadrage de groupe (AW-UE5) | `StartFraming`, `StopFraming`, `SetFramingAutoStart` |
 | Mise au point | `SetAutoFocus`, `PushAutoFocus` |
 | Tally rouge | `SetTally` |
 | Autre commande Panasonic | `Send` |
@@ -117,7 +121,7 @@ python tools/ptz_test.py --ip 192.168.1.60 --user admin --model AW-UE50 --year 2
 python tools/build_table.py
 ```
 
-Le PC doit accepter les connexions entrantes sur le port 31004 pour l'essai des notifications. Le mot de passe est demandé, jamais enregistré. La caméra bouge pendant le test puis revient à sa position. `--power` la met en veille et la rallume. `--preset 100` teste les presets **en écrasant la position du numéro 100** ; son nom est rétabli. `--tracking` teste le suivi : se placer devant la caméra.
+Le PC doit accepter les connexions entrantes sur le port 31004 pour l'essai des notifications. Le mot de passe est demandé, jamais enregistré. La caméra bouge pendant le test puis revient à sa position. `--power` la met en veille et la rallume. `--preset 100` teste les presets **en écrasant la position du numéro 100** ; son nom est rétabli. `--tracking` teste le suivi, ou le cadrage de groupe : se placer devant la caméra.
 
 En RS-422, charger `tools/Rs422Tunnel` dans l'automate, taper `tunnel on <IP du PC>` dans sa console, puis :
 

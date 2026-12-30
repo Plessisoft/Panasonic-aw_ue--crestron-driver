@@ -25,6 +25,7 @@ Date du dernier test, « à tester », ou — si la caméra n'a pas cette connex
 | Modèle | Année | IP | RS-422 |
 |---|---|---|---|
 | AW-UE4 | — | à tester | — |
+| AW-UE5 | — | à tester | — |
 | AW-UE20 | — | à tester | à tester |
 | AW-UE30 | — | à tester | à tester |
 | AW-UE40 | — | à tester | à tester |
