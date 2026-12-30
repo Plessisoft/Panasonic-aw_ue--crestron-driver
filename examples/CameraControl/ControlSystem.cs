@@ -14,6 +14,8 @@ namespace CameraControl
     {
         private const int UpdatePort = 31004;     // un port different par camera
 
+        private const int PresetCount = 10;       // noms lus au demarrage
+
         private PanasonicCamera _camera;
 
         public override void InitializeSystem()
@@ -49,6 +51,7 @@ namespace CameraControl
                     // Mettre a jour ici les retours de la dalle
                 };
                 _camera.PresetCompleted += number => CrestronConsole.PrintLine("Preset {0} atteint", number);
+                _camera.LoadPresetNames(PresetCount);
                 _camera.Start(UpdatePort);
 
                 CrestronEnvironment.ProgramStatusEventHandler += type =>
@@ -56,7 +59,7 @@ namespace CameraControl
                     if (type == eProgramStatusEventType.Stopping) _camera.Dispose();
                 };
                 CrestronConsole.AddNewConsoleCommand(CameraCommand, "cam",
-                    "cam on|off|move <pan> <tilt>|zoom <v>|stop|home|preset <n>|save <n>|af on|af off|tally on|tally off|status",
+                    "cam on|off|move <pan> <tilt>|zoom <v>|stop|home|preset <n>|save <n>|name <n> <nom>|names|track on|track off|af on|af off|tally on|tally off|status",
                     ConsoleAccessLevelEnum.AccessOperator);
             }
             catch (Exception error)
@@ -67,7 +70,10 @@ namespace CameraControl
 
         private void CameraCommand(string arguments)
         {
-            string[] w = (arguments ?? "").Trim().ToLowerInvariant().Split(' ');
+            string[] words = (arguments ?? "").Trim().Split(new[] { ' ' }, 3);       // le nom garde ses espaces
+            string[] w = words[0].ToLowerInvariant() == "name"
+                ? new[] { "name", words.Length > 1 ? words[1] : "" }
+                : (arguments ?? "").Trim().ToLowerInvariant().Split(' ');
             int a = 0, b = 0;
             bool one = w.Length > 1 && int.TryParse(w[1], out a);
             bool two = w.Length > 2 && int.TryParse(w[2], out b);
@@ -82,13 +88,19 @@ namespace CameraControl
                 else if (w[0] == "home") _camera.Home();
                 else if (w[0] == "preset" && one) _camera.RecallPreset(a);
                 else if (w[0] == "save" && one) _camera.SavePreset(a);
+                else if (w[0] == "name" && one) _camera.SetPresetName(a, words.Length > 2 ? words[2] : "");
+                else if (w[0] == "names")
+                    for (int i = 1; i <= PresetCount; i++)
+                        CrestronConsole.PrintLine("{0} : {1}", i, _camera.GetPresetName(i));
+                else if (w[0] == "track" && on) _camera.StartTracking();
+                else if (w[0] == "track") _camera.SetTrackingMode(false);
                 else if (w[0] == "af") _camera.SetAutoFocus(on);
                 else if (w[0] == "tally") _camera.SetTally(on);
                 else
                     CrestronConsole.ConsoleCommandResponse(
-                        "{0} {1}, en ligne : {2}, etat : {3}, preset : {4}, pan : {5:X4}, tilt : {6:X4}, zoom : {7:X3}, AF : {8}, erreur : {9}",
+                        "{0} {1}, en ligne : {2}, etat : {3}, preset : {4}, pan : {5:X4}, tilt : {6:X4}, zoom : {7:X3}, AF : {8}, suivi : {9}, erreur : {10}",
                         _camera.Model, _camera.Firmware, _camera.IsOnline, _camera.Power, _camera.LastPreset,
-                        _camera.PanPosition, _camera.TiltPosition, _camera.ZoomPosition, _camera.AutoFocus, _camera.LastError);
+                        _camera.PanPosition, _camera.TiltPosition, _camera.ZoomPosition, _camera.AutoFocus, _camera.Tracking, _camera.LastError);
             }
             catch (ArgumentOutOfRangeException error)
             {

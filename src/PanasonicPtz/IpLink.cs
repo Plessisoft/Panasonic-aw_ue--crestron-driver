@@ -32,8 +32,14 @@ namespace PanasonicPtz
         public string Exchange(string command, bool isCamera)
         {
             return Get(isCamera
-                ? "aw_cam?cmd=" + command + "&res=1"
-                : "aw_ptz?cmd=%23" + command + "&res=1");
+                ? "aw_cam?cmd=" + Escape(command) + "&res=1"
+                : "aw_ptz?cmd=%23" + Escape(command) + "&res=1");
+        }
+
+        /// <summary>Encode tout sauf ":", que la camera attend tel quel.</summary>
+        private static string Escape(string command)
+        {
+            return Uri.EscapeDataString(command).Replace("%3A", ":");
         }
 
         /// <summary>Demande ou arrete l'envoi des changements d'etat vers un port TCP local.</summary>

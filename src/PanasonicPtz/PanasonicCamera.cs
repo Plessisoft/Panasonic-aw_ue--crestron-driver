@@ -2,12 +2,18 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Net;
+using System.Text;
 using System.Threading;
 
 namespace PanasonicPtz
 {
     public enum PowerState { Unknown, Standby, On, Transferring }
+
+    public enum TrackingState { Off, Idle, Tracking, Lost }
+
+    public enum TrackingAngle { Off, FullBody, UpperBody }
 
     /// <summary>
     /// Camera PTZ Panasonic. Les commandes partent une par une sur un thread dedie ;
@@ -19,6 +25,8 @@ namespace PanasonicPtz
         private const int PollInterval = 2000;
         private const int FailuresBeforeOffline = 2;
         private const int StopAttempts = 5;
+        private const int NameLength = 15;
+        private const int RetryDelay = 300, RetrySeconds = 5;
 
         private sealed class Command
         {
@@ -26,6 +34,8 @@ namespace PanasonicPtz
             public bool IsCamera;
             public string Key;           // meme cle en attente : la derniere valeur remplace la precedente
             public int Attempts = 1;
+            public bool IsPoll;
+            public DateTime NotBefore, RetryUntil;    // nouvel essai si la camera est occupee
         }
 
         private readonly CameraModel _model;
@@ -40,6 +50,7 @@ namespace PanasonicPtz
         private bool _subscribed;
         private int _failures;
         private int _pollIndex;
+        private readonly Dictionary<int, string> _names = new Dictionary<int, string>();
         private int _pendingPreset;      // 0 : aucun
         private DateTime _presetLimit, _presetRetry;
 
@@ -56,6 +67,12 @@ namespace PanasonicPtz
         public int TiltPosition { get; private set; }
         public int ZoomPosition { get; private set; }
 
+        /// <summary>false si le firmware ne connait pas le suivi (anterieur a septembre 2023 sur AW-UE50).</summary>
+        public bool TrackingSupported { get; private set; }
+
+        /// <summary>Off : fonction coupee. Idle : prete. Lost : sujet perdu.</summary>
+        public TrackingState Tracking { get; private set; }
+
         public string Model { get; private set; }
         public string Firmware { get; private set; }
         public string LastError { get; private set; }
@@ -71,6 +88,7 @@ namespace PanasonicPtz
             _model = model;
             _link = link;
             _log = log ?? (_ => { });
+            TrackingSupported = true;
         }
 
         /// <param name="updatePort">Port TCP local pour les notifications (IP). 0 : interrogation seule.</param>
@@ -169,6 +187,94 @@ namespace PanasonicPtz
             Send("M" + (number - 1).ToString("D2"));
         }
 
+        /// <summary>Enregistre la position et donne un nom au preset.</summary>
+        public void SavePreset(int number, string name)
+        {
+            SavePreset(number);
+            SetPresetName(number, name);
+        }
+
+        /// <summary>
+        /// Nomme un preset. 15 caracteres maximum ; accents retires, autres symboles remplaces par "-".
+        /// </summary>
+        public void SetPresetName(int number, string name)
+        {
+            Check(number, 1, 100, "number");
+            string clean = Clean(name);
+            if (clean.Length == 0)
+            {
+                ClearPresetName(number);
+                return;
+            }
+            Send("OSJ:35:" + (number - 1).ToString("D2") + ":" + clean.PadRight(NameLength), true);
+            LoadPresetName(number);        // confirme par relecture
+        }
+
+        public void ClearPresetName(int number)
+        {
+            Check(number, 1, 100, "number");
+            Send("OSJ:36:" + (number - 1).ToString("D2"), true);
+            LoadPresetName(number);
+        }
+
+        /// <summary>Lit les noms des presets 1 a count. StateChanged suit chaque nom recu.</summary>
+        public void LoadPresetNames(int count)
+        {
+            Check(count, 1, 100, "count");
+            for (int number = 1; number <= count; number++) LoadPresetName(number);
+        }
+
+        /// <summary>Nom deja lu, ou chaine vide.</summary>
+        public string GetPresetName(int number)
+        {
+            string name;
+            lock (_names) return _names.TryGetValue(number, out name) ? name : "";
+        }
+
+        private void LoadPresetName(int number) { Send("QSJ:35:" + (number - 1).ToString("D2"), true); }
+
+        private static string Clean(string name)
+        {
+            var text = new StringBuilder();
+            foreach (char c in (name ?? "").Trim().Normalize(NormalizationForm.FormD))
+            {
+                if (CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.NonSpacingMark) continue;
+                bool allowed = c < 128 && (char.IsLetterOrDigit(c) || c == ' ' || c == '_' || c == '.');
+                text.Append(allowed ? c : '-');
+            }
+            return (text.Length > NameLength ? text.ToString(0, NameLength) : text.ToString()).Trim();
+        }
+
+        /// <summary>Active la fonction si besoin, puis commence a suivre la personne.</summary>
+        public void StartTracking()
+        {
+            if (!TrackingSupported)
+            {
+                LastError = "suivi absent de ce firmware";
+                _log(LastError);
+                Notify();
+                return;
+            }
+            if (Tracking == TrackingState.Off) Send("OSL:B6:1", true, "TrackingMode");
+            Send("OSL:BC:1", true, "Tracking", 1, RetrySeconds);
+        }
+
+        /// <summary>Arrete de suivre. La fonction reste active.</summary>
+        public void StopTracking() { Send("OSL:BC:0", true, "Tracking"); }
+
+        /// <summary>Active ou coupe la fonction de suivi.</summary>
+        public void SetTrackingMode(bool on)
+        {
+            if (!on) StopTracking();
+            Send("OSL:B6:" + (on ? "1" : "0"), true, "TrackingMode");
+        }
+
+        /// <summary>Demarre le suivi de lui-meme des qu'une personne est detectee.</summary>
+        public void SetTrackingAutoStart(bool on) { Send("OSL:BD:" + (on ? "1" : "0"), true); }
+
+        /// <summary>Cadrage du suivi : en pied, buste, ou zoom libre.</summary>
+        public void SetTrackingAngle(TrackingAngle angle) { Send("OSL:B7:" + (int)angle, true); }
+
         /// <summary>Vitesse des presets, valeur brute Panasonic de 1 (lent) a 999 (rapide).</summary>
         public void SetPresetSpeed(int value)
         {
@@ -193,9 +299,13 @@ namespace PanasonicPtz
             Send(name + speed, false, name, isStop ? StopAttempts : 1);
         }
 
-        private void Send(string text, bool isCamera, string key, int attempts = 1)
+        private void Send(string text, bool isCamera, string key, int attempts = 1, int retrySeconds = 0)
         {
-            var command = new Command { Text = text, IsCamera = isCamera, Key = key, Attempts = attempts };
+            var command = new Command
+            {
+                Text = text, IsCamera = isCamera, Key = key, Attempts = attempts,
+                RetryUntil = retrySeconds > 0 ? DateTime.UtcNow.AddSeconds(retrySeconds) : DateTime.MinValue
+            };
             lock (_lock)
             {
                 if (key != null)
@@ -235,10 +345,10 @@ namespace PanasonicPtz
                 lock (_lock)
                 {
                     DateTime now = DateTime.UtcNow;
-                    if (_queue.Count > 0)
+                    command = _queue.FirstOrDefault(waiting => waiting.NotBefore <= now);
+                    if (command != null)
                     {
-                        command = _queue.First.Value;
-                        _queue.RemoveFirst();
+                        _queue.Remove(command);
                     }
                     else if (_pendingPreset > 0 && now >= _presetRetry)
                     {
@@ -253,11 +363,19 @@ namespace PanasonicPtz
                     else
                     {
                         DateTime wake = _pendingPreset > 0 && _presetRetry < nextPoll ? _presetRetry : nextPoll;
+                        foreach (Command waiting in _queue)
+                            if (waiting.NotBefore < wake) wake = waiting.NotBefore;
                         Monitor.Wait(_lock, Math.Max(1, (int)(wake - now).TotalMilliseconds));
                         continue;
                     }
                 }
+                PowerState before = Power;
                 Execute(command, isPreset);
+                if (before != PowerState.On && Power == PowerState.On)
+                {
+                    _pollIndex = 1;                  // lire tout de suite le reste de l'etat
+                    nextPoll = DateTime.UtcNow;
+                }
                 Thread.Sleep(_model.CommandGap);
             }
             if (_subscribed)
@@ -270,11 +388,14 @@ namespace PanasonicPtz
         /// <summary>Un cycle : alimentation, puis le reste si la camera est allumee.</summary>
         private Command NextPoll()
         {
-            string[] queries = { "O", "S", "APC", "GZ", "@QAF" };
+            string[] queries = TrackingSupported
+                ? new[] { "O", "S", "APC", "GZ", "@QAF", "@QSL:B6", "@QSL:BB" }
+                : new[] { "O", "S", "APC", "GZ", "@QAF" };
+            if (_pollIndex >= queries.Length) _pollIndex = 0;
             string query = queries[_pollIndex];
             _pollIndex = (_pollIndex + 1) % queries.Length;
             if (!IsOnline || Power != PowerState.On) _pollIndex = 0;
-            return new Command { Text = query.TrimStart('@'), IsCamera = query[0] == '@' };
+            return new Command { Text = query.TrimStart('@'), IsCamera = query[0] == '@', IsPoll = true };
         }
 
         private void Execute(Command command, bool isPreset)
@@ -284,12 +405,25 @@ namespace PanasonicPtz
                 string response = _link.Exchange(command.Text, command.IsCamera);
                 _failures = 0;
                 if (!IsOnline) Connected();
-                bool refused = Apply(response, command.Text, isPreset);
+                bool retry = DateTime.UtcNow < command.RetryUntil;
+                bool refused = Apply(response, command.Text, isPreset || command.IsPoll || retry);
                 if (isPreset) PresetAnswered(command.Text, refused);
+                else if (refused && retry) Requeue(command);
+                else if (refused && command.Text == "QSL:B6" && response.StartsWith("ER1")) TrackingSupported = false;
             }
             catch (IOException error)
             {
                 Failed(command, isPreset, error);
+            }
+        }
+
+        private void Requeue(Command command)
+        {
+            lock (_lock)
+            {
+                if (_queue.Any(other => other.Key == command.Key)) return;     // ordre plus recent
+                command.NotBefore = DateTime.UtcNow.AddMilliseconds(RetryDelay);
+                _queue.AddLast(command);
             }
         }
 
@@ -346,6 +480,7 @@ namespace PanasonicPtz
         {
             IsOnline = true;
             _log("en ligne");
+            TrackingSupported = true;        // le firmware a pu changer
             Send("QID", true);
             Send("QSV", false);
             if (_updates != null)
@@ -397,6 +532,20 @@ namespace PanasonicPtz
             }
             else if (message.StartsWith("gz")) ZoomPosition = Hex(message.Substring(2), ZoomPosition);
             else if (message.StartsWith("OAF:")) AutoFocus = message == "OAF:1";
+            else if (message.StartsWith("OSL:B6:"))
+            {
+                if (message == "OSL:B6:0") Tracking = TrackingState.Off;
+                else if (Tracking == TrackingState.Off) Tracking = TrackingState.Idle;
+            }
+            // L'etat n'a de sens que fonction active
+            else if (message.StartsWith("OSL:BB:") && Tracking != TrackingState.Off)
+                Tracking = message == "OSL:BB:1" ? TrackingState.Tracking
+                    : message == "OSL:BB:2" ? TrackingState.Lost : TrackingState.Idle;
+            else if (message.StartsWith("OSJ:35:") && message.Length >= 9
+                     && int.TryParse(message.Substring(7, 2), out value))
+            {
+                lock (_names) _names[value + 1] = message.Length > 10 ? message.Substring(10).Trim() : "";
+            }
             else if (message.StartsWith("dA")) Tally = message == "dA1";
             else if (message.StartsWith("OID:")) Model = message.Substring(4);
             else if (message.StartsWith("qSV") && message.Length > 4) Firmware = message.Substring(4);

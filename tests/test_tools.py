@@ -28,6 +28,8 @@ class FakeCamera:
         self.pan, self.zoom, self.focus, self.on, self.boot = 0x7000, 0x600, "1", True, 0
         self.goal, self.speed, self.zoom_speed, self.last = None, 0, 0, time.monotonic()
         self.presets, self.recalled = {}, "00"
+        self.names, self.mode, self.tracking, self.mode_since = {"99": "Porte"}, "0", "0", 0
+        self.old_firmware = False
 
     def advance(self):
         now = time.monotonic()
@@ -51,6 +53,29 @@ class FakeCamera:
         if camera:
             if c == "QID":
                 return "OID:AW-UE50"
+            if c.startswith(("OSL", "QSL")) and self.old_firmware:
+                return "ER1:" + c[:6]
+            if c.startswith("OSJ:35:"):
+                self.names[c[7:9]] = c[10:].strip()
+                return c
+            if c.startswith("OSJ:36:"):
+                self.names.pop(c[7:9], None)
+                return c
+            if c.startswith("QSJ:35:"):
+                return "OSJ:35:%s:%-15s" % (c[7:9], self.names.get(c[7:9], ""))
+            if c.startswith("OSL:B6:"):
+                if c[7] == "1" and self.mode == "0":
+                    self.mode_since = time.monotonic()
+                self.mode, self.tracking = c[7], self.tracking if c[7] == "1" else "0"
+            if c in ("OSL:B6:0", "OSL:B6:1", "QSL:B6"):
+                return "OSL:B6:" + self.mode
+            if c.startswith("OSL:BC:"):          # occupee pendant la premiere seconde
+                if self.mode == "0" or time.monotonic() - self.mode_since < 1:
+                    return "ER2:OSL"
+                self.tracking = c[7]
+                return c
+            if c == "QSL:BB":
+                return "OSL:BB:" + self.tracking
             if c.startswith("OAF:"):
                 self.focus = c[4:]
             return "OAF:" + self.focus if c in ("QAF",) or c.startswith("OAF") else "ER1:" + c
@@ -141,14 +166,14 @@ class ToolsTest(unittest.TestCase):
 
     def run_test(self, **changes):
         values = dict(connection="ip", ip="127.0.0.1", port=self.server.server_address[1], user="admin",
-                      password="secret", model="aw-ue50", year=2022, firmware=None, preset=100, power=True)
+                      password="secret", model="aw-ue50", year=2022, firmware=None, preset=100, power=True, tracking=True)
         values.update(changes)
         return ptz_test.run(argparse.Namespace(**values))
 
     def test_measures_and_returns_home(self):
         result = self.run_test()
         for name in ("Pan/Tilt", "Position absolute", "Zoom", "Zoom position", "Auto focus",
-                     "Preset save", "Preset recall", "Power On", "Standby", "Model"):
+                     "Preset save", "Preset recall", "Preset name", "Tracking start", "Tracking stop", "Power On", "Standby", "Model"):
             self.assertEqual("ok", result["commands"][name], name)
         self.assertEqual("refused ER1", result["commands"]["Tally"])
         self.assertEqual("V01.00L.002", result["firmware"])
@@ -157,11 +182,19 @@ class ToolsTest(unittest.TestCase):
         self.server.camera.reply("O", False)
         self.assertAlmostEqual(0x7000, self.server.camera.pan, delta=0x20)
         self.assertEqual(0, self.server.camera.speed)
+        self.assertEqual({"99": "Porte"}, self.server.camera.names)
+        self.assertEqual("0", self.server.camera.mode)
         self.assertNotIn("secret", json.dumps(result))
 
     def test_presets_untouched_by_default(self):
         self.run_test(preset=None, power=False)
         self.assertEqual({}, self.server.camera.presets)
+
+    def test_firmware_without_tracking(self):
+        self.server.camera.old_firmware = True
+        result = self.run_test(preset=None, power=False)
+        self.assertEqual("refused ER1", result["commands"]["Tracking status"])
+        self.assertNotIn("Tracking start", result["commands"])
 
     def test_wrong_password(self):
         with self.assertRaises(SystemExit):

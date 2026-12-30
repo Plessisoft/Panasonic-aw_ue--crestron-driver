@@ -29,12 +29,16 @@ camera.RecallPreset(3);
 | Mouvement, de -49 à 49 | `Move`, `Zoom`, `Focus`, `Stop` |
 | Position | `MoveTo`, `ZoomTo`, `Home` |
 | Presets, de 1 à 100 | `RecallPreset`, `SavePreset`, `SetPresetSpeed` |
+| Noms des presets | `SetPresetName`, `GetPresetName`, `LoadPresetNames`, `ClearPresetName` |
+| Suivi automatique | `StartTracking`, `StopTracking`, `SetTrackingMode`, `SetTrackingAutoStart`, `SetTrackingAngle` |
 | Mise au point | `SetAutoFocus`, `PushAutoFocus` |
 | Tally rouge | `SetTally` |
 | Autre commande Panasonic | `Send` |
 
 - Un ordre d'arrêt perdu est renvoyé automatiquement.
 - Un preset demandé en veille allume la caméra, puis est retenté jusqu'à ce qu'elle soit prête.
+- Les noms de presets sont enregistrés dans la caméra : 15 caractères, sans accents.
+- Le suivi automatique demande un firmware de septembre 2023 ou plus récent. `TrackingSupported` l'indique, `Tracking` donne l'état : coupé, prêt, suivi en cours ou sujet perdu.
 - Le projet `examples/CameraControl` montre un programme complet, avec le RS-422 en commentaire.
 
 ## Temps
@@ -62,7 +66,7 @@ python tools/ptz_test.py --ip 192.168.1.60 --user admin --model AW-UE50 --year 2
 python tools/build_table.py
 ```
 
-Le mot de passe est demandé, jamais enregistré. La caméra bouge pendant le test puis revient à sa position. `--power` la met en veille et la rallume. `--preset 100` teste les presets **en écrasant le numéro 100**.
+Le mot de passe est demandé, jamais enregistré. La caméra bouge pendant le test puis revient à sa position. `--power` la met en veille et la rallume. `--preset 100` teste les presets **en écrasant la position du numéro 100** ; son nom est rétabli. `--tracking` teste le suivi : se placer devant la caméra.
 
 En RS-422, charger `tools/Rs422Tunnel` dans l'automate, taper `tunnel on <IP du PC>` dans sa console, puis :
 

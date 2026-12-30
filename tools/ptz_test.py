@@ -19,6 +19,7 @@ import socket
 import statistics
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -43,8 +44,8 @@ class IpLink:
     def exchange(self, command, camera):
         page = "aw_cam?cmd=" if camera else "aw_ptz?cmd=%23"
         try:
-            with self.opener.open(self.root + page + command + "&res=1", timeout=self.timeout) as reply:
-                return reply.read().decode("ascii", "replace").strip()
+            with self.opener.open(self.root + page + urllib.parse.quote(command, safe=":") + "&res=1", timeout=self.timeout) as reply:
+                return reply.read().decode("ascii", "replace").strip("\r\n")
         except (urllib.error.HTTPError, ValueError) as error:
             raise SystemExit("La camera refuse l'acces : %s" % error)
         except http.client.HTTPException as error:
@@ -192,6 +193,31 @@ def test_tally(camera):
         camera.ask("D" + original[1:])
 
 
+def test_preset_name(camera, number):
+    code = "%02d" % (number - 1)
+    original = camera.ask("QSJ:35:" + code, True)[10:].strip()
+    try:
+        camera.ask("OSJ:35:%s:%-15s" % (code, "TEST 1"), True)
+        return camera.ask("QSJ:35:" + code, True)[10:].strip() == "TEST 1"
+    finally:
+        camera.ask("OSJ:35:%s:%-15s" % (code, original) if original else "OSJ:36:" + code, True)
+
+
+def test_tracking(camera, commands):
+    original = camera.ask("QSL:B6", True)
+
+    def start():
+        camera.ask("OSL:B6:1", True)
+        begin = until(lambda: camera.ask("OSL:BC:1", True) is not None, 5)
+        return begin is not None and until(lambda: camera.ask("QSL:BB", True)[-1] in "12", 5) is not None
+    try:
+        commands["Tracking start"] = outcome(start)
+        commands["Tracking stop"] = outcome(lambda: camera.ask("OSL:BC:0", True) is not None
+                                            and until(lambda: camera.ask("QSL:BB", True)[-1] == "0", 5) is not None)
+    finally:
+        camera.ask(original, True)
+
+
 def test_presets(camera, number, commands, timings):
     code, origin = "%02d" % (number - 1), camera.position()
     commands["Preset save"] = outcome(lambda: camera.ask("M" + code) == "s" + code)
@@ -262,7 +288,11 @@ def run(args):
     commands["Auto focus"] = outcome(lambda: test_focus_mode(camera))
     commands["Tally"] = outcome(lambda: test_tally(camera))
     timings["response_ms"] = round(statistics.median(camera.times))
+    commands["Tracking status"] = outcome(lambda: camera.ask("QSL:B6", True).startswith("OSL:B6:"))
+    if args.tracking and commands["Tracking status"] == "ok":
+        test_tracking(camera, commands)
     if args.preset:
+        commands["Preset name"] = outcome(lambda: test_preset_name(camera, args.preset))
         test_presets(camera, args.preset, commands, timings)
     if args.power:
         test_power(camera, commands, timings)
@@ -284,6 +314,7 @@ def main():
     parser.add_argument("--firmware", help="lu sur la camera si absent")
     parser.add_argument("--preset", type=int, choices=range(1, 101), metavar="1-100",
                         help="teste les presets en ECRASANT ce numero")
+    parser.add_argument("--tracking", action="store_true", help="active le suivi : se placer devant la camera")
     parser.add_argument("--power", action="store_true", help="met en veille puis rallume")
     parser.add_argument("--output", type=pathlib.Path, default=ROOT / "results")
     args = parser.parse_args()
