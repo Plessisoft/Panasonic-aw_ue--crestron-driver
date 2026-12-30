@@ -1,0 +1,99 @@
+using System;
+using System.IO;
+using Crestron.SimplSharp;
+using Crestron.SimplSharpPro;
+using PanasonicPtz;
+
+namespace CameraControl
+{
+    /// <summary>
+    /// Exemple : une AW-UE50 pilotee en IP depuis la console de l'automate.
+    /// Le fichier /user/camera.txt contient trois lignes : IP, utilisateur, mot de passe.
+    /// </summary>
+    public class ControlSystem : CrestronControlSystem
+    {
+        private const int UpdatePort = 31004;     // un port different par camera
+
+        private PanasonicCamera _camera;
+
+        public override void InitializeSystem()
+        {
+            try
+            {
+                string[] settings = File.ReadAllLines("/user/camera.txt");
+                var link = new IpLink(settings[0].Trim(), settings[1].Trim(), settings[2].Trim());
+
+                // --- En RS-422, sur le port COM 1 de l'automate -----------------
+                // Remplacer la ligne ci-dessus par ce bloc.
+                //
+                // ComPort com = ComPorts[1];
+                // if (com.Register() != eDeviceRegistrationUnRegistrationResponse.Success)
+                //     throw new InvalidOperationException("port COM 1 indisponible");
+                // com.SetComPortSpec(
+                //     ComPort.eComBaudRates.ComspecBaudRate9600,
+                //     ComPort.eComDataBits.ComspecDataBits8,
+                //     ComPort.eComParityType.ComspecParityNone,
+                //     ComPort.eComStopBits.ComspecStopBits1,
+                //     ComPort.eComProtocolType.ComspecProtocolRS422,
+                //     ComPort.eComHardwareHandshakeType.ComspecHardwareHandshakeNone,
+                //     ComPort.eComSoftwareHandshakeType.ComspecSoftwareHandshakeNone,
+                //     false);
+                // var link = new SerialLink(com.Send);
+                // com.SerialDataReceived += (port, args) => link.Receive(args.SerialData);
+                // -----------------------------------------------------------------
+
+                _camera = new PanasonicCamera(CameraModel.AwUe50, link,
+                    message => ErrorLog.Notice("Camera : {0}", message));
+                _camera.StateChanged += () =>
+                {
+                    // Mettre a jour ici les retours de la dalle
+                };
+                _camera.PresetCompleted += number => CrestronConsole.PrintLine("Preset {0} atteint", number);
+                _camera.Start(UpdatePort);
+
+                CrestronEnvironment.ProgramStatusEventHandler += type =>
+                {
+                    if (type == eProgramStatusEventType.Stopping) _camera.Dispose();
+                };
+                CrestronConsole.AddNewConsoleCommand(CameraCommand, "cam",
+                    "cam on|off|move <pan> <tilt>|zoom <v>|stop|home|preset <n>|save <n>|af on|af off|tally on|tally off|status",
+                    ConsoleAccessLevelEnum.AccessOperator);
+            }
+            catch (Exception error)
+            {
+                ErrorLog.Error("Camera : {0}", error);
+            }
+        }
+
+        private void CameraCommand(string arguments)
+        {
+            string[] w = (arguments ?? "").Trim().ToLowerInvariant().Split(' ');
+            int a = 0, b = 0;
+            bool one = w.Length > 1 && int.TryParse(w[1], out a);
+            bool two = w.Length > 2 && int.TryParse(w[2], out b);
+            bool on = w.Length > 1 && w[1] == "on";
+            try
+            {
+                if (w[0] == "on") _camera.PowerOn();
+                else if (w[0] == "off") _camera.PowerOff();
+                else if (w[0] == "move" && one && two) _camera.Move(a, b);
+                else if (w[0] == "zoom" && one) _camera.Zoom(a);
+                else if (w[0] == "stop") _camera.Stop();
+                else if (w[0] == "home") _camera.Home();
+                else if (w[0] == "preset" && one) _camera.RecallPreset(a);
+                else if (w[0] == "save" && one) _camera.SavePreset(a);
+                else if (w[0] == "af") _camera.SetAutoFocus(on);
+                else if (w[0] == "tally") _camera.SetTally(on);
+                else
+                    CrestronConsole.ConsoleCommandResponse(
+                        "{0} {1}, en ligne : {2}, etat : {3}, preset : {4}, pan : {5:X4}, tilt : {6:X4}, zoom : {7:X3}, AF : {8}, erreur : {9}",
+                        _camera.Model, _camera.Firmware, _camera.IsOnline, _camera.Power, _camera.LastPreset,
+                        _camera.PanPosition, _camera.TiltPosition, _camera.ZoomPosition, _camera.AutoFocus, _camera.LastError);
+            }
+            catch (ArgumentOutOfRangeException error)
+            {
+                CrestronConsole.ConsoleCommandResponse(error.Message);
+            }
+        }
+    }
+}
