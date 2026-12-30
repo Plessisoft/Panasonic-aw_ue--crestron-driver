@@ -1,6 +1,11 @@
 [
-  {"model": "AW-UE50", "year": null},
-  {"model": "AW-UE80", "year": null},
-  {"model": "AW-UE40", "year": null},
-  {"model": "AW-UE30", "year": null}
+  {"model": "AW-UE20", "year": null, "command_gap_ms": 40, "power_on_s": 30, "preset_names": false, "tracking": false, "specification": "https://eww.pass.panasonic.co.jp/pro-av/support/content/guide/DEF/UE20/AW-UE20HE20_InterfaceSpecification_E.pdf"},
+  {"model": "AW-UE30", "year": null, "command_gap_ms": 40, "power_on_s": 30, "preset_names": true, "tracking": true, "specification": "https://eww.pass.panasonic.co.jp/pro-av/support/content/guide/DEF/UE80/AW-UE80UE50UE40_InterfaceSpecification_E.pdf"},
+  {"model": "AW-UE40", "year": null, "command_gap_ms": 40, "power_on_s": 30, "preset_names": true, "tracking": true, "specification": "https://eww.pass.panasonic.co.jp/pro-av/support/content/guide/DEF/UE80/AW-UE80UE50UE40_InterfaceSpecification_E.pdf"},
+  {"model": "AW-UE50", "year": null, "command_gap_ms": 40, "power_on_s": 30, "preset_names": true, "tracking": true, "specification": "https://eww.pass.panasonic.co.jp/pro-av/support/content/guide/DEF/UE80/AW-UE80UE50UE40_InterfaceSpecification_E.pdf"},
+  {"model": "AW-UE70", "year": null, "command_gap_ms": 130, "power_on_s": 30, "preset_names": false, "tracking": false, "specification": "https://eww.pass.panasonic.co.jp/pro-av/support/content/guide/DEF/HE50_120_IP/HDIntegratedCamera_InterfaceSpecifications-E.pdf"},
+  {"model": "AW-UE80", "year": null, "command_gap_ms": 40, "power_on_s": 30, "preset_names": true, "tracking": true, "specification": "https://eww.pass.panasonic.co.jp/pro-av/support/content/guide/DEF/UE80/AW-UE80UE50UE40_InterfaceSpecification_E.pdf"},
+  {"model": "AW-UE100", "year": null, "command_gap_ms": 40, "power_on_s": 30, "preset_names": true, "tracking": false, "specification": "https://eww.pass.panasonic.co.jp/pro-av/support/content/guide/DEF/UE100/AW-UE100_InterfaceSpecification_E.pdf"},
+  {"model": "AW-UE150", "year": null, "command_gap_ms": 40, "power_on_s": 30, "preset_names": true, "tracking": false, "specification": "https://eww.pass.panasonic.co.jp/pro-av/support/content/guide/DEF/UE150/AW-UE150HE145_InterfaceSpecification_E.pdf"},
+  {"model": "AW-UE160", "year": null, "command_gap_ms": 16, "power_on_s": 30, "preset_names": true, "tracking": true, "specification": "https://eww.pass.panasonic.co.jp/pro-av/support/content/guide/DEF/UE160/AW-UE160_InterfaceSpecification_E.pdf"}
 ]

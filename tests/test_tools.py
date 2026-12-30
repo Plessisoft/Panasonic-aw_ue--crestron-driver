@@ -17,6 +17,7 @@ import urllib.parse
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "tools"))
+import build_drivers  # noqa: E402
 import build_table  # noqa: E402
 import ptz_test  # noqa: E402
 
@@ -228,6 +229,14 @@ class ToolsTest(unittest.TestCase):
         self.assertIn("| AW-UE50 | IP | 2022 | V01.00L.002 |", page)
         self.assertIn("| Tally | ❌ ER1 |", page)
         self.assertIn("| AW-UE50 | 2022 | %s | à tester |" % datetime.date.today().isoformat(), page)
+
+    def test_committed_drivers_are_current(self):
+        models = json.loads((ROOT / "models.json").read_text(encoding="utf-8"))
+        folder = ROOT / "drivers"
+        committed = {p.relative_to(folder).as_posix(): p.read_text(encoding="utf-8")
+                     for p in folder.rglob("*") if p.suffix in (".cs", ".csproj")
+                     and not {"bin", "obj"} & set(p.parts)}
+        self.assertEqual(build_drivers.generate(models), committed)
 
     def test_committed_table_is_current(self):
         self.assertEqual(build_table.build(), (ROOT / "COMPATIBILITY.md").read_text(encoding="utf-8"))

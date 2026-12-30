@@ -3,6 +3,7 @@ using System.IO;
 using Crestron.SimplSharp;
 using Crestron.SimplSharpPro;
 using PanasonicPtz;
+using PanasonicPtz.Drivers;
 
 namespace CameraControl
 {
@@ -12,7 +13,7 @@ namespace CameraControl
     /// </summary>
     public class ControlSystem : CrestronControlSystem
     {
-        private const int UpdatePort = 31004;     // un port different par camera
+        private const int UpdatePort = 31004;     // commun a toutes les cameras
 
         private const int PresetCount = 10;       // noms lus au demarrage
 
@@ -44,7 +45,7 @@ namespace CameraControl
                 // com.SerialDataReceived += (port, args) => link.Receive(args.SerialData);
                 // -----------------------------------------------------------------
 
-                _camera = new PanasonicCamera(CameraModel.AwUe50, link,
+                _camera = new AwUe50Camera(link,
                     message => ErrorLog.Notice("Camera : {0}", message));
                 _camera.StateChanged += () =>
                 {

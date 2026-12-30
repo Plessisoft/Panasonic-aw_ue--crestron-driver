@@ -1,22 +1,44 @@
 # Panasonic AW-UE Crestron driver
 
-Bibliothèque SIMPL# pour piloter les caméras PTZ Panasonic depuis un processeur Crestron série 4, en IP ou en RS-422. Écrite pour l'**AW-UE50**.
+Bibliothèque SIMPL# pour piloter les caméras PTZ Panasonic depuis un processeur Crestron série 4, en IP ou en RS-422. Un driver par modèle, à partir d'une base commune.
 
-*SIMPL# library to control Panasonic PTZ cameras (AW-UE50) from Crestron 4-Series processors, over IP or RS-422. Tested models and timings: [COMPATIBILITY.md](COMPATIBILITY.md).*
+*SIMPL# library to control Panasonic PTZ AW-UE cameras from Crestron 4-Series processors, over IP or RS-422. Tested models and timings: [COMPATIBILITY.md](COMPATIBILITY.md).*
 
 > **État : à valider.** Essayée sur une caméra simulée uniquement. Le programme d'exemple n'a pas été compilé avec le SDK Crestron.
 
 Projet indépendant, sans lien avec Panasonic ni Crestron.
 
-Ce n'est pas un « Crestron Driver » : le SDK V1 n'a pas de type caméra. La bibliothèque s'utilise directement dans un programme SIMPL#.
+Ce n'est pas un « Crestron Driver » au sens du SDK : le SDK V1 n'a pas de type caméra. Les drivers s'utilisent directement dans un programme SIMPL#.
+
+## Drivers
+
+| Modèle | Classe | Pause entre commandes | Noms de presets | Suivi automatique |
+|---|---|---|---|---|
+| AW-UE20 | `AwUe20Camera` | 40 ms | non | non |
+| AW-UE30 | `AwUe30Camera` | 40 ms | oui | oui |
+| AW-UE40 | `AwUe40Camera` | 40 ms | oui | oui |
+| AW-UE50 | `AwUe50Camera` | 40 ms | oui | oui |
+| AW-UE70 | `AwUe70Camera` | 130 ms | non | non |
+| AW-UE80 | `AwUe80Camera` | 40 ms | oui | oui |
+| AW-UE100 | `AwUe100Camera` | 40 ms | oui | non |
+| AW-UE150 | `AwUe150Camera` | 40 ms | oui | non |
+| AW-UE160 | `AwUe160Camera` | 16 ms | oui | oui |
+
+Ces valeurs viennent des spécifications Panasonic. Pour l'AW-UE160, le démarrage du suivi reste à confirmer. Chaque driver est un projet du dossier `drivers/`, et plusieurs modèles peuvent servir dans un même programme.
+
+Pour ajouter un modèle ou corriger un temps, modifier `models.json` puis lancer :
+
+```
+python tools/build_drivers.py
+```
 
 ## Utilisation
 
 ```csharp
 var link = new IpLink("192.168.1.60", "utilisateur", "motdepasse");
-var camera = new PanasonicCamera(CameraModel.AwUe50, link);
+var camera = new AwUe50Camera(link);
 camera.StateChanged += () => { /* retours */ };
-camera.Start(31004);          // port local des notifications, un par caméra
+camera.Start(31004);          // port local des notifications
 
 camera.Move(20, 0);           // à droite, tant que Stop n'est pas appelé
 camera.Stop();
@@ -42,15 +64,33 @@ camera.RecallPreset(3);
 - Le suivi automatique demande un firmware de septembre 2023 ou plus récent. `TrackingSupported` l'indique, `Tracking` donne l'état : coupé, prêt, suivi en cours ou sujet perdu.
 - Le projet `examples/CameraControl` montre un programme complet, avec le RS-422 en commentaire.
 
+## Plusieurs caméras
+
+Créer un objet par caméra, de modèles différents si besoin :
+
+```csharp
+var salle = new AwUe50Camera(new IpLink("192.168.1.60", "utilisateur", "motdepasse"));
+var scene = new AwUe80Camera(new IpLink("192.168.1.61", "utilisateur", "motdepasse"));
+salle.Start(31004);
+scene.Start(31004);           // le même port sert à toutes
+```
+
+- Chaque caméra a sa file de commandes, son thread, son état et ses presets. Une caméra lente ou débranchée ne bloque pas les autres.
+- Des ordres envoyés à plusieurs caméras partent en parallèle, sans synchronisation à l'image près.
+- En RS-422, il faut un port série par caméra. Le RMC4 n'en a qu'un.
+- Une caméra accepte au plus 5 abonnés aux notifications, tous contrôleurs confondus.
+
 ## Temps
 
-Les temps sont en dur, par modèle, dans `src/PanasonicPtz/CameraModel.cs`. Pour l'AW-UE50 : 40 ms entre deux commandes (spécification Panasonic) et 30 s d'allumage au plus (manuel, à mesurer).
+Les temps sont en dur dans chaque driver, à partir de `models.json`. La durée d'allumage est de 30 s partout : c'est le maximum annoncé par le manuel de l'AW-UE50, et une valeur provisoire pour les autres. Elle est à remplacer par la mesure.
 
 ## Raccorder
 
 **IP** : utiliser l'authentification Digest. Le mode Basic est refusé, car il enverrait le mot de passe en clair. Les commandes ne sont pas chiffrées : garder les caméras sur un réseau AV isolé.
 
 **RS-422** : 9600 bauds, 8N1, sur la prise RJ-45 RS-422 de la caméra. Ne pas la confondre avec la prise LAN.
+
+Brochage de l'AW-UE50 ; vérifier le manuel pour les autres modèles.
 
 | Broche AW-UE50 | Signal caméra | Côté Crestron |
 |---|---|---|
@@ -85,7 +125,7 @@ python -m unittest discover tests
 
 ## Références
 
-- [Spécification d'interface AW-UE80/UE50/UE40](https://eww.pass.panasonic.co.jp/pro-av/support/content/guide/DEF/UE80/AW-UE80UE50UE40_InterfaceSpecification_E.pdf)
+Le lien vers la spécification Panasonic de chaque modèle est dans `models.json`.
 
 ## Contact
 

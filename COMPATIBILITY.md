@@ -24,7 +24,12 @@ Date du dernier test, ou « à tester ».
 
 | Modèle | Année | IP | RS-422 |
 |---|---|---|---|
-| AW-UE50 | — | à tester | à tester |
-| AW-UE80 | — | à tester | à tester |
-| AW-UE40 | — | à tester | à tester |
+| AW-UE20 | — | à tester | à tester |
 | AW-UE30 | — | à tester | à tester |
+| AW-UE40 | — | à tester | à tester |
+| AW-UE50 | — | à tester | à tester |
+| AW-UE70 | — | à tester | à tester |
+| AW-UE80 | — | à tester | à tester |
+| AW-UE100 | — | à tester | à tester |
+| AW-UE150 | — | à tester | à tester |
+| AW-UE160 | — | à tester | à tester |

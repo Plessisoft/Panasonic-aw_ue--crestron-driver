@@ -363,7 +363,7 @@ def main():
     print("\nEnregistre :", path)
     ready = result["timings"].get("power_on_to_ready_s")
     if ready:
-        print("A mettre dans CameraModel.cs : PowerOnSeconds = %d" % (math.ceil(ready) + 3))
+        print("A mettre dans models.json : \"power_on_s\": %d, puis lancer build_drivers.py" % (math.ceil(ready) + 3))
 
 
 if __name__ == "__main__":

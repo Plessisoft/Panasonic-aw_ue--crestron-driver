@@ -1,14 +1,11 @@
 namespace PanasonicPtz
 {
-    /// <summary>Temps propres a chaque modele, en dur. A corriger apres mesure (tools/ptz_test.py).</summary>
+    /// <summary>
+    /// Ce qui change d'un modele a l'autre. Les valeurs viennent de models.json et sont
+    /// ecrites en dur dans chaque driver par tools/build_drivers.py.
+    /// </summary>
     public sealed class CameraModel
     {
-        /// <summary>
-        /// AW-UE50. 40 ms entre commandes : specification Panasonic.
-        /// 30 s d'allumage : maximum annonce par le manuel, a mesurer.
-        /// </summary>
-        public static readonly CameraModel AwUe50 = new CameraModel("AW-UE50", 40, 30);
-
         public string Name { get; private set; }
 
         /// <summary>Pause minimale entre deux commandes, en ms.</summary>
@@ -17,11 +14,16 @@ namespace PanasonicPtz
         /// <summary>Duree maximale d'allumage, en secondes. Un preset demande entre-temps est retente.</summary>
         public int PowerOnSeconds { get; private set; }
 
-        public CameraModel(string name, int commandGap, int powerOnSeconds)
+        public bool HasPresetNames { get; private set; }
+        public bool HasTracking { get; private set; }
+
+        public CameraModel(string name, int commandGap, int powerOnSeconds, bool hasPresetNames, bool hasTracking)
         {
             Name = name;
             CommandGap = commandGap;
             PowerOnSeconds = powerOnSeconds;
+            HasPresetNames = hasPresetNames;
+            HasTracking = hasTracking;
         }
     }
 }

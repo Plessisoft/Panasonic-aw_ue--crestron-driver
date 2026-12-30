@@ -1,0 +1,22 @@
+// Genere par tools/build_drivers.py a partir de models.json. Ne pas modifier a la main.
+using System;
+
+namespace PanasonicPtz.Drivers
+{
+    /// <summary>
+    /// Panasonic AW-UE40.
+    /// Specification : https://eww.pass.panasonic.co.jp/pro-av/support/content/guide/DEF/UE80/AW-UE80UE50UE40_InterfaceSpecification_E.pdf
+    /// </summary>
+    public sealed class AwUe40Camera : PanasonicCamera
+    {
+        public const int CommandGapMs = 40;
+        public const int PowerOnSeconds = 30;
+        public const bool HasPresetNames = true;
+        public const bool HasTracking = true;
+
+        public AwUe40Camera(ICameraLink link, Action<string> log = null)
+            : base(new CameraModel("AW-UE40", CommandGapMs, PowerOnSeconds, HasPresetNames, HasTracking), link, log)
+        {
+        }
+    }
+}

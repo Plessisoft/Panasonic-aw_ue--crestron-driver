@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Net.Sockets;
 using System.Text;
 using System.Threading;
 
@@ -19,7 +20,7 @@ namespace PanasonicPtz
     /// Camera PTZ Panasonic. Les commandes partent une par une sur un thread dedie ;
     /// aucune methode ne bloque l'appelant.
     /// </summary>
-    public sealed class PanasonicCamera : IDisposable
+    public class PanasonicCamera : IDisposable
     {
         public const int MaxSpeed = 49;
         private const int PollInterval = 2000;
@@ -45,7 +46,7 @@ namespace PanasonicPtz
         private readonly object _lock = new object();
         private Thread _worker;
         private volatile bool _running;
-        private UpdateListener _updates;
+        private IDisposable _updates;
         private int _updatePort;
         private volatile bool _subscribed;
         private int _failures;
@@ -67,7 +68,7 @@ namespace PanasonicPtz
         public int TiltPosition { get; private set; }
         public int ZoomPosition { get; private set; }
 
-        /// <summary>false si le firmware ne connait pas le suivi (anterieur a septembre 2023 sur AW-UE50).</summary>
+        /// <summary>false si le modele ou son firmware ne connait pas le suivi.</summary>
         public bool TrackingSupported { get; private set; }
 
         /// <summary>Off : fonction coupee. Idle : prete. Lost : sujet perdu.</summary>
@@ -97,10 +98,12 @@ namespace PanasonicPtz
             _model = model;
             _link = link;
             _log = log ?? (_ => { });
-            TrackingSupported = true;
+            TrackingSupported = model.HasTracking;
         }
 
-        /// <param name="updatePort">Port TCP local pour les notifications (IP). 0 : interrogation seule.</param>
+        /// <param name="updatePort">
+        /// Port TCP local pour les notifications (IP), commun a toutes les cameras. 0 : interrogation seule.
+        /// </param>
         public void Start(int updatePort = 0)
         {
             if (_running) return;
@@ -109,7 +112,8 @@ namespace PanasonicPtz
             if (updatePort > 0 && ip != null && IPAddress.TryParse(ip.Host, out address))
             {
                 _updatePort = updatePort;
-                _updates = new UpdateListener(updatePort, address, Notified);
+                try { _updates = UpdateListener.Add(updatePort, address, Notified); }
+                catch (SocketException error) { _log("notifications indisponibles : " + error.Message); }
             }
             _running = true;
             _worker = new Thread(Work) { IsBackground = true, Name = "PtzCamera" };
@@ -209,6 +213,7 @@ namespace PanasonicPtz
         public void SetPresetName(int number, string name)
         {
             Check(number, 1, 100, "number");
+            if (Missing(_model.HasPresetNames, "noms de presets")) return;
             string clean = Clean(name);
             if (clean.Length == 0)
             {
@@ -222,6 +227,7 @@ namespace PanasonicPtz
         public void ClearPresetName(int number)
         {
             Check(number, 1, 100, "number");
+            if (Missing(_model.HasPresetNames, "noms de presets")) return;
             Send("OSJ:36:" + (number - 1).ToString("D2"), true);
             LoadPresetName(number);
         }
@@ -230,6 +236,7 @@ namespace PanasonicPtz
         public void LoadPresetNames(int count)
         {
             Check(count, 1, 100, "count");
+            if (Missing(_model.HasPresetNames, "noms de presets")) return;
             for (int number = 1; number <= count; number++) LoadPresetName(number);
         }
 
@@ -257,37 +264,51 @@ namespace PanasonicPtz
         /// <summary>Active la fonction si besoin, puis commence a suivre la personne.</summary>
         public void StartTracking()
         {
-            if (!TrackingSupported)
-            {
-                LastError = "suivi absent de ce firmware";
-                _log(LastError);
-                Notify();
-                return;
-            }
+            if (Missing(TrackingSupported, "suivi automatique")) return;
             if (Tracking == TrackingState.Off) Send("OSL:B6:1", true, "TrackingMode");
             Send("OSL:BC:1", true, "Tracking", 1, RetrySeconds);
         }
 
         /// <summary>Arrete de suivre. La fonction reste active.</summary>
-        public void StopTracking() { Send("OSL:BC:0", true, "Tracking"); }
+        public void StopTracking()
+        {
+            if (!Missing(TrackingSupported, "suivi automatique")) Send("OSL:BC:0", true, "Tracking");
+        }
 
         /// <summary>Active ou coupe la fonction de suivi.</summary>
         public void SetTrackingMode(bool on)
         {
+            if (Missing(TrackingSupported, "suivi automatique")) return;
             if (!on) StopTracking();
             Send("OSL:B6:" + (on ? "1" : "0"), true, "TrackingMode");
         }
 
         /// <summary>Demarre le suivi de lui-meme des qu'une personne est detectee.</summary>
-        public void SetTrackingAutoStart(bool on) { Send("OSL:BD:" + (on ? "1" : "0"), true); }
+        public void SetTrackingAutoStart(bool on)
+        {
+            if (!Missing(TrackingSupported, "suivi automatique")) Send("OSL:BD:" + (on ? "1" : "0"), true);
+        }
 
         /// <summary>Cadrage du suivi : en pied, buste, ou zoom libre.</summary>
-        public void SetTrackingAngle(TrackingAngle angle) { Send("OSL:B7:" + (int)angle, true); }
+        public void SetTrackingAngle(TrackingAngle angle)
+        {
+            if (!Missing(TrackingSupported, "suivi automatique")) Send("OSL:B7:" + (int)angle, true);
+        }
 
-        /// <summary>Vitesse des presets, valeur brute Panasonic de 1 (lent) a 999 (rapide).</summary>
+        /// <summary>Signale une fonction que cette camera n'a pas, au lieu de lui envoyer la commande.</summary>
+        private bool Missing(bool available, string feature)
+        {
+            if (available) return false;
+            LastError = feature + " : absent de " + _model.Name + " ou de son firmware";
+            _log(LastError);
+            Notify();
+            return true;
+        }
+
+        /// <summary>Vitesse des presets, valeur brute Panasonic de 250 (lent) a 999 (rapide).</summary>
         public void SetPresetSpeed(int value)
         {
-            Check(value, 1, 999, "value");
+            Check(value, 250, 999, "value");
             Send("UPVS" + value.ToString("D3"));
         }
 
@@ -489,7 +510,7 @@ namespace PanasonicPtz
         {
             IsOnline = true;
             _log("en ligne");
-            TrackingSupported = true;        // le firmware a pu changer
+            TrackingSupported = _model.HasTracking;      // le firmware a pu changer
             Send("QID", true);
             Send("QSV", false);
             if (_updates != null)

@@ -8,25 +8,70 @@ using System.Threading;
 
 namespace PanasonicPtz
 {
-    /// <summary>Recoit les changements d'etat que la camera envoie d'elle-meme (IP uniquement).</summary>
+    /// <summary>
+    /// Recoit les changements d'etat que les cameras envoient d'elles-memes (IP uniquement).
+    /// Toutes les cameras partagent le meme port : l'adresse d'origine dit laquelle parle.
+    /// </summary>
     public sealed class UpdateListener : IDisposable
     {
         private const int Prefix = 28, Suffix = 24, MaxInformation = 504;
 
-        private readonly TcpListener _listener;
-        private readonly IPAddress _camera;
-        private readonly Action<string> _received;
+        private static readonly Dictionary<int, UpdateListener> Shared = new Dictionary<int, UpdateListener>();
 
-        public UpdateListener(int port, IPAddress camera, Action<string> received)
+        private readonly int _port;
+        private readonly TcpListener _listener;
+        private readonly Dictionary<IPAddress, Action<string>> _cameras = new Dictionary<IPAddress, Action<string>>();
+
+        /// <summary>Ajoute une camera. Disposer le resultat pour la retirer.</summary>
+        /// <exception cref="SocketException">Port deja pris par un autre programme</exception>
+        public static IDisposable Add(int port, IPAddress camera, Action<string> received)
         {
-            _camera = camera;
-            _received = received;
+            lock (Shared)
+            {
+                UpdateListener listener;
+                if (!Shared.TryGetValue(port, out listener))
+                {
+                    listener = new UpdateListener(port);
+                    Shared[port] = listener;
+                }
+                if (listener._cameras.ContainsKey(camera))
+                    throw new InvalidOperationException("camera " + camera + " deja declaree");
+                listener._cameras[camera] = received;
+                return new Registration(listener, camera);
+            }
+        }
+
+        private UpdateListener(int port)
+        {
+            _port = port;
             _listener = new TcpListener(IPAddress.Any, port);
             _listener.Start();
             new Thread(Accept) { IsBackground = true, Name = "PtzUpdates" }.Start();
         }
 
         public void Dispose() { _listener.Stop(); }
+
+        private sealed class Registration : IDisposable
+        {
+            private readonly UpdateListener _owner;
+            private readonly IPAddress _camera;
+
+            public Registration(UpdateListener owner, IPAddress camera)
+            {
+                _owner = owner;
+                _camera = camera;
+            }
+
+            public void Dispose()
+            {
+                lock (Shared)
+                {
+                    if (!_owner._cameras.Remove(_camera) || _owner._cameras.Count > 0) return;
+                    Shared.Remove(_owner._port);
+                    _owner.Dispose();         // derniere camera : on libere le port
+                }
+            }
+        }
 
         /// <summary>
         /// Extrait les messages complets : 22 octets, taille sur 2 octets, 4 octets,
@@ -57,10 +102,11 @@ namespace PanasonicPtz
                 while (true)
                 {
                     TcpClient client = _listener.AcceptTcpClient();
-                    if (((IPEndPoint)client.Client.RemoteEndPoint).Address.Equals(_camera))
-                        ThreadPool.QueueUserWorkItem(_ => Read(client));
-                    else
-                        client.Close();
+                    Action<string> received;
+                    lock (Shared)
+                        _cameras.TryGetValue(((IPEndPoint)client.Client.RemoteEndPoint).Address, out received);
+                    if (received != null) ThreadPool.QueueUserWorkItem(_ => Read(client, received));
+                    else client.Close();
                 }
             }
             catch (SocketException) { }          // Dispose arrete l'ecoute
@@ -68,7 +114,7 @@ namespace PanasonicPtz
             catch (InvalidOperationException) { }
         }
 
-        private void Read(TcpClient client)
+        private static void Read(TcpClient client, Action<string> received)
         {
             var pending = new List<byte>();
             var chunk = new byte[1024];
@@ -82,7 +128,7 @@ namespace PanasonicPtz
                     while ((count = stream.Read(chunk, 0, chunk.Length)) > 0)
                     {
                         for (int i = 0; i < count; i++) pending.Add(chunk[i]);
-                        foreach (string message in Take(pending)) _received(message);
+                        foreach (string message in Take(pending)) received(message);
                     }
                 }
             }

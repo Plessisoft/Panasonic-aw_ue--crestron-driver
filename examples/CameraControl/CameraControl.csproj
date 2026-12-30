@@ -6,6 +6,6 @@
   <ItemGroup>
     <!-- Genere le .cpz -->
     <PackageReference Include="Crestron.SimplSharp.SDK.Program" Version="2.*" />
-    <ProjectReference Include="..\..\src\PanasonicPtz\PanasonicPtz.csproj" />
+    <ProjectReference Include="..\..\drivers\Panasonic_AW-UE50\Panasonic_AW-UE50.csproj" />
   </ItemGroup>
 </Project>
