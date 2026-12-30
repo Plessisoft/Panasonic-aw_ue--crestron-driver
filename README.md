@@ -35,6 +35,7 @@ camera.RecallPreset(3);
 | Tally rouge | `SetTally` |
 | Autre commande Panasonic | `Send` |
 
+- En IP, la caméra envoie elle-même ses changements : alimentation, autofocus, tally, suivi, preset atteint (`PresetCompleted`). `NotificationReceived` donne tous les messages, `NotificationsActive` confirme l'abonnement. Une interrogation toutes les 2 s complète, et sert seule en RS-422.
 - Un ordre d'arrêt perdu est renvoyé automatiquement.
 - Un preset demandé en veille allume la caméra, puis est retenté jusqu'à ce qu'elle soit prête.
 - Les noms de presets sont enregistrés dans la caméra : 15 caractères, sans accents.
@@ -66,7 +67,7 @@ python tools/ptz_test.py --ip 192.168.1.60 --user admin --model AW-UE50 --year 2
 python tools/build_table.py
 ```
 
-Le mot de passe est demandé, jamais enregistré. La caméra bouge pendant le test puis revient à sa position. `--power` la met en veille et la rallume. `--preset 100` teste les presets **en écrasant la position du numéro 100** ; son nom est rétabli. `--tracking` teste le suivi : se placer devant la caméra.
+Le PC doit accepter les connexions entrantes sur le port 31004 pour l'essai des notifications. Le mot de passe est demandé, jamais enregistré. La caméra bouge pendant le test puis revient à sa position. `--power` la met en veille et la rallume. `--preset 100` teste les presets **en écrasant la position du numéro 100** ; son nom est rétabli. `--tracking` teste le suivi : se placer devant la caméra.
 
 En RS-422, charger `tools/Rs422Tunnel` dans l'automate, taper `tunnel on <IP du PC>` dans sa console, puis :
 

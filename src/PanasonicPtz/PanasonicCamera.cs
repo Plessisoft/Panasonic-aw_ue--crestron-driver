@@ -47,7 +47,7 @@ namespace PanasonicPtz
         private volatile bool _running;
         private UpdateListener _updates;
         private int _updatePort;
-        private bool _subscribed;
+        private volatile bool _subscribed;
         private int _failures;
         private int _pollIndex;
         private readonly Dictionary<int, string> _names = new Dictionary<int, string>();
@@ -83,6 +83,15 @@ namespace PanasonicPtz
         /// <summary>La camera a atteint le preset (1 a 100). IP avec notifications uniquement.</summary>
         public event Action<int> PresetCompleted;
 
+        /// <summary>
+        /// Chaque message envoye par la camera d'elle-meme, tel quel : "p1", "q07", "OAF:1"...
+        /// Sert aux reglages que cette classe ne suit pas (gain, iris, scene).
+        /// </summary>
+        public event Action<string> NotificationReceived;
+
+        /// <summary>true si la camera a accepte d'envoyer ses changements (IP).</summary>
+        public bool NotificationsActive { get { return _subscribed; } }
+
         public PanasonicCamera(CameraModel model, ICameraLink link, Action<string> log = null)
         {
             _model = model;
@@ -100,7 +109,7 @@ namespace PanasonicPtz
             if (updatePort > 0 && ip != null && IPAddress.TryParse(ip.Host, out address))
             {
                 _updatePort = updatePort;
-                _updates = new UpdateListener(updatePort, address, message => Apply(message, null));
+                _updates = new UpdateListener(updatePort, address, Notified);
             }
             _running = true;
             _worker = new Thread(Work) { IsBackground = true, Name = "PtzCamera" };
@@ -553,6 +562,13 @@ namespace PanasonicPtz
 
             if (changed) Notify();
             return false;
+        }
+
+        private void Notified(string message)
+        {
+            Apply(message, null);
+            Action<string> handler = NotificationReceived;
+            if (handler != null) handler(message);
         }
 
         private static int Hex(string text, int fallback)

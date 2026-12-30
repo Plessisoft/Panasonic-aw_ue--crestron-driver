@@ -7,6 +7,7 @@ import json
 import pathlib
 import re
 import shutil
+import socket
 import sys
 import tempfile
 import threading
@@ -29,7 +30,7 @@ class FakeCamera:
         self.goal, self.speed, self.zoom_speed, self.last = None, 0, 0, time.monotonic()
         self.presets, self.recalled = {}, "00"
         self.names, self.mode, self.tracking, self.mode_since = {"99": "Porte"}, "0", "0", 0
-        self.old_firmware = False
+        self.old_firmware, self.notify_port = False, None
 
     def advance(self):
         now = time.monotonic()
@@ -42,6 +43,12 @@ class FakeCamera:
                 self.goal = None
         self.pan += self.speed * 200 * elapsed
         self.zoom = min(0xFFF, max(0x555, self.zoom + self.zoom_speed * 20 * elapsed))
+
+    def push(self, message):
+        if self.notify_port:
+            body = ("\r\n%s\r\n" % message).encode()
+            with socket.create_connection(("127.0.0.1", self.notify_port)) as link:
+                link.sendall(bytes(22) + (len(body) + 8).to_bytes(2, "big") + bytes(4) + body + bytes(24))
 
     def reply(self, command, camera):
         with self.lock:
@@ -78,6 +85,7 @@ class FakeCamera:
                 return "OSL:BB:" + self.tracking
             if c.startswith("OAF:"):
                 self.focus = c[4:]
+                self.push(c)
             return "OAF:" + self.focus if c in ("QAF",) or c.startswith("OAF") else "ER1:" + c
         if c == "O":
             return "p0" if not self.on else "p3" if time.monotonic() < self.boot else "p1"
@@ -136,6 +144,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 return
         page, _, query = self.path.partition("?")
         if page.endswith("/event"):
+            values = urllib.parse.parse_qs(query)
+            server.camera.notify_port = int(values["my_port"][0]) if values["connect"] == ["start"] else None
             server.events.append((self.client_address[0], urllib.parse.parse_qs(query)))
             self.send_response(204)
             self.end_headers()
@@ -158,6 +168,12 @@ def serve(password="secret"):
     return server
 
 
+def free_port():
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+
+
 class ToolsTest(unittest.TestCase):
     def setUp(self):
         self.server = serve()
@@ -166,13 +182,14 @@ class ToolsTest(unittest.TestCase):
 
     def run_test(self, **changes):
         values = dict(connection="ip", ip="127.0.0.1", port=self.server.server_address[1], user="admin",
-                      password="secret", model="aw-ue50", year=2022, firmware=None, preset=100, power=True, tracking=True)
+                      password="secret", model="aw-ue50", year=2022, firmware=None, preset=100, power=True, tracking=True,
+                      notify_port=free_port())
         values.update(changes)
         return ptz_test.run(argparse.Namespace(**values))
 
     def test_measures_and_returns_home(self):
         result = self.run_test()
-        for name in ("Pan/Tilt", "Position absolute", "Zoom", "Zoom position", "Auto focus",
+        for name in ("Pan/Tilt", "Position absolute", "Zoom", "Zoom position", "Auto focus", "Notifications",
                      "Preset save", "Preset recall", "Preset name", "Tracking start", "Tracking stop", "Power On", "Standby", "Model"):
             self.assertEqual("ok", result["commands"][name], name)
         self.assertEqual("refused ER1", result["commands"]["Tally"])

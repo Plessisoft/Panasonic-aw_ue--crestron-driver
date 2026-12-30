@@ -6,10 +6,10 @@ import statistics
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 COMMANDS = ["Power status", "Power On", "Standby", "Model", "Position status", "Pan/Tilt",
-            "Position absolute", "Zoom", "Zoom position", "Auto focus", "Tally",
+            "Position absolute", "Zoom", "Zoom position", "Auto focus", "Notifications", "Tally",
             "Preset save", "Preset recall", "Preset name", "Tracking status", "Tracking start", "Tracking stop"]
 CONNECTIONS = {"ip": "IP", "rs422": "RS-422"}
-TIMINGS = [("response_ms", "Réponse (ms)"), ("move_start_ms", "Départ mouvement (ms)"),
+TIMINGS = [("response_ms", "Réponse (ms)"), ("notification_ms", "Notification (ms)"), ("move_start_ms", "Départ mouvement (ms)"),
            ("move_stop_ms", "Arrêt (ms)"), ("preset_recall_s", "Rappel preset (s)"),
            ("power_off_s", "Veille (s)"), ("power_on_s", "Allumage (s)"),
            ("power_on_to_ready_s", "Allumage → prête (s)")]

@@ -51,6 +51,10 @@ class IpLink:
         except http.client.HTTPException as error:
             raise OSError(str(error))
 
+    def subscribe(self, port, enable):
+        self.opener.open(self.root + "event?connect=%s&my_port=%d&uid=0"
+                         % ("start" if enable else "stop", port), timeout=self.timeout).close()
+
 
 class SerialLink:
     def __init__(self, host, port, timeout=1.0):
@@ -181,6 +185,30 @@ def test_focus_mode(camera):
         camera.ask(original, True)
 
 
+def test_notifications(camera, port, timings):
+    """La camera doit signaler d'elle-meme un changement de mode de focus."""
+    listener = socket.create_server(("", port))
+    listener.settimeout(5)
+    original = camera.ask("QAF", True)
+    other = "OAF:0" if original == "OAF:1" else "OAF:1"
+    try:
+        camera.link.subscribe(port, True)
+        start = time.monotonic()
+        camera.ask(other, True)
+        while time.monotonic() - start < 5:
+            client, _ = listener.accept()
+            with client:
+                client.settimeout(1)
+                if other.encode() in client.recv(1024):
+                    timings["notification_ms"] = round((time.monotonic() - start) * 1000)
+                    return True
+        return False
+    finally:
+        camera.link.subscribe(port, False)      # avant de fermer le port
+        listener.close()
+        camera.ask(original, True)
+
+
 def test_tally(camera):
     original = camera.ask("DA")
     if original not in ("dA0", "dA1"):
@@ -286,6 +314,8 @@ def run(args):
     commands["Zoom position"] = outcome(lambda: abs(settle(camera.zoom)[0] - zoom) <= 8)
 
     commands["Auto focus"] = outcome(lambda: test_focus_mode(camera))
+    if args.connection == "ip":
+        commands["Notifications"] = outcome(lambda: test_notifications(camera, args.notify_port, timings))
     commands["Tally"] = outcome(lambda: test_tally(camera))
     timings["response_ms"] = round(statistics.median(camera.times))
     commands["Tracking status"] = outcome(lambda: camera.ask("QSL:B6", True).startswith("OSL:B6:"))
@@ -314,6 +344,7 @@ def main():
     parser.add_argument("--firmware", help="lu sur la camera si absent")
     parser.add_argument("--preset", type=int, choices=range(1, 101), metavar="1-100",
                         help="teste les presets en ECRASANT ce numero")
+    parser.add_argument("--notify-port", type=int, default=31004, help="port du PC, a ouvrir dans son pare-feu")
     parser.add_argument("--tracking", action="store_true", help="active le suivi : se placer devant la camera")
     parser.add_argument("--power", action="store_true", help="met en veille puis rallume")
     parser.add_argument("--output", type=pathlib.Path, default=ROOT / "results")
