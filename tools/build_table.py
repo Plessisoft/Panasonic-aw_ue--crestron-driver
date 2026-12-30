@@ -74,7 +74,7 @@ def build(root=ROOT):
                else "Disponible dès le premier test. Permettra de comparer les générations de caméras.")
 
     out += ["", "## Avancement par modèle et par connexion", "",
-            "Date du dernier test, ou « à tester ».", ""]
+            "Date du dernier test, « à tester », ou — si la caméra n'a pas cette connexion.", ""]
     last = {}
     for r in results:
         key = (r["model"], r["connection"])
@@ -84,7 +84,8 @@ def build(root=ROOT):
     years = {r["model"]: r["year"] for r in results}
     out.append(table(["Modèle", "Année"] + list(CONNECTIONS.values()),
                      [[m["model"], cell(m["year"] or years.get(m["model"]))]
-                      + [last.get((m["model"], c), "à tester") for c in CONNECTIONS] for m in models]))
+                      + ["—" if c == "rs422" and m.get("electronic_ptz") else last.get((m["model"], c), "à tester")
+                         for c in CONNECTIONS] for m in models]))
     out.append("")
     return "\n".join(out)
 

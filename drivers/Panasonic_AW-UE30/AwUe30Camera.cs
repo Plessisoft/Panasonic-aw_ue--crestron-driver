@@ -13,9 +13,10 @@ namespace PanasonicPtz.Drivers
         public const int PowerOnSeconds = 30;
         public const bool HasPresetNames = true;
         public const bool HasTracking = true;
+        public const bool IsElectronic = false;
 
         public AwUe30Camera(ICameraLink link, Action<string> log = null)
-            : base(new CameraModel("AW-UE30", CommandGapMs, PowerOnSeconds, HasPresetNames, HasTracking), link, log)
+            : base(new CameraModel("AW-UE30", CommandGapMs, PowerOnSeconds, HasPresetNames, HasTracking, IsElectronic), link, log)
         {
         }
     }

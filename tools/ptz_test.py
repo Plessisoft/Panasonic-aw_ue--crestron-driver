@@ -80,9 +80,19 @@ class SerialLink:
             raise
 
 
+def base_model(name, models):
+    """AW-UE40WEJ -> AW-UE40 : couleur (W ou K) et zone de vente ne changent pas les commandes."""
+    name = name.upper()
+    for item in models:
+        if re.fullmatch(re.escape(item["model"]) + "([WK][A-Z0-9]*)?", name):
+            return item["model"], item.get("electronic_ptz", False)
+    return name, False
+
+
 class Camera:
     def __init__(self, link):
         self.link, self.times = link, []
+        self.electronic = False                  # AW-UE4 : zoom et firmware se lisent autrement
 
     def ask(self, command, camera=False):
         time.sleep(GAP)
@@ -101,10 +111,15 @@ class Camera:
         return tuple(int(x, 16) for x in match.groups())
 
     def zoom(self):
-        reply = self.ask("GZ")
-        if not re.fullmatch("gz[0-9A-Fa-f]{3}", reply):
+        reply = self.ask("AXZ" if self.electronic else "GZ")
+        if not re.fullmatch("(gz|axz)[0-9A-Fa-f]{3}", reply):
             raise Refused("reponse " + reply)
-        return int(reply[2:], 16)
+        return int(reply[-3:], 16)
+
+    def firmware(self):
+        if self.electronic:
+            return self.ask("QSV", True).replace("OSV:", "")
+        return re.sub("^qSV.", "", self.ask("QSV"))
 
 
 def outcome(action):
@@ -186,15 +201,22 @@ def test_focus_mode(camera):
 
 
 def test_notifications(camera, port, timings):
-    """La camera doit signaler d'elle-meme un changement de mode de focus."""
+    """La camera doit signaler d'elle-meme un changement : mode de focus, ou tally sans focus."""
     listener = socket.create_server(("", port))
     listener.settimeout(5)
-    original = camera.ask("QAF", True)
-    other = "OAF:0" if original == "OAF:1" else "OAF:1"
+    if camera.electronic:
+        original = camera.ask("DA")
+        other = "dA0" if original == "dA1" else "dA1"
+    else:
+        original = camera.ask("QAF", True)
+        other = "OAF:0" if original == "OAF:1" else "OAF:1"
+
+    def write(state):
+        camera.ask(state.upper(), not camera.electronic)
     try:
         camera.link.subscribe(port, True)
         start = time.monotonic()
-        camera.ask(other, True)
+        write(other)
         while time.monotonic() - start < 5:
             client, _ = listener.accept()
             with client:
@@ -206,7 +228,7 @@ def test_notifications(camera, port, timings):
     finally:
         camera.link.subscribe(port, False)      # avant de fermer le port
         listener.close()
-        camera.ask(original, True)
+        write(original)
 
 
 def test_tally(camera):
@@ -286,6 +308,10 @@ def run(args):
     else:
         link = SerialLink(args.ip, args.port)
     camera, commands, timings = Camera(link), {}, {}
+    models = json.loads((ROOT / "models.json").read_text(encoding="utf-8"))
+    model, camera.electronic = base_model(args.model, models)
+    if camera.electronic and args.connection != "ip":
+        raise SystemExit("%s se pilote en IP uniquement." % model)
     if camera.ask("O") != "p1":
         raise SystemExit("La camera doit etre allumee avant le test.")
     commands["Power status"] = "ok"
@@ -294,12 +320,16 @@ def run(args):
     try:
         detected = camera.ask("QID", True).replace("OID:", "")
         commands["Model"] = "ok"
-        firmware = args.firmware or re.sub("^qSV.", "", camera.ask("QSV"))
+        firmware = args.firmware or camera.firmware()
     except Refused as error:
         commands.setdefault("Model", "refused " + str(error))
 
-    origin = camera.position()
+    origin, wide = camera.position(), camera.zoom()
     commands["Position status"] = "ok"
+    if camera.electronic:                        # recadrage : sans zoom, l'image ne peut pas se deplacer
+        camera.ask("AXZAAA")
+        settle(camera.zoom)
+        origin = camera.position()
     direction = "PTS7050" if origin[0] < 0x8000 else "PTS3050"
     commands["Pan/Tilt"] = outcome(lambda: test_drive(
         camera, camera.position, direction, "PTS5050", timings, "move_start_ms", "move_stop_ms"))
@@ -313,22 +343,28 @@ def run(args):
     outcome(lambda: camera.ask("AXZ%03X" % zoom))
     commands["Zoom position"] = outcome(lambda: abs(settle(camera.zoom)[0] - zoom) <= 8)
 
-    commands["Auto focus"] = outcome(lambda: test_focus_mode(camera))
+    if not camera.electronic:
+        commands["Auto focus"] = outcome(lambda: test_focus_mode(camera))
     if args.connection == "ip":
         commands["Notifications"] = outcome(lambda: test_notifications(camera, args.notify_port, timings))
     commands["Tally"] = outcome(lambda: test_tally(camera))
     timings["response_ms"] = round(statistics.median(camera.times))
-    commands["Tracking status"] = outcome(lambda: camera.ask("QSL:B6", True).startswith("OSL:B6:"))
-    if args.tracking and commands["Tracking status"] == "ok":
+    if not camera.electronic:
+        commands["Tracking status"] = outcome(lambda: camera.ask("QSL:B6", True).startswith("OSL:B6:"))
+    if args.tracking and commands.get("Tracking status") == "ok":
         test_tracking(camera, commands)
     if args.preset:
-        commands["Preset name"] = outcome(lambda: test_preset_name(camera, args.preset))
+        if not camera.electronic:
+            commands["Preset name"] = outcome(lambda: test_preset_name(camera, args.preset))
         test_presets(camera, args.preset, commands, timings)
     if args.power:
         test_power(camera, commands, timings)
     outcome(lambda: camera.ask("APC%04X%04X" % origin))
+    if camera.electronic:
+        settle(camera.position)
+        outcome(lambda: camera.ask("AXZ%03X" % wide))
 
-    return {"model": args.model.upper(), "detected_model": detected, "year": args.year,
+    return {"model": model, "reference": args.model.upper(), "detected_model": detected, "year": args.year,
             "connection": args.connection, "firmware": firmware,
             "date": datetime.date.today().isoformat(), "timings": timings, "commands": commands}
 
@@ -339,7 +375,7 @@ def main():
     parser.add_argument("--connection", choices=sorted(PORTS), default="ip")
     parser.add_argument("--port", type=int, help="defaut : 80 en IP, 50422 en RS-422")
     parser.add_argument("--user", help="compte de la camera ; le mot de passe est demande")
-    parser.add_argument("--model", required=True, help="ex. AW-UE50")
+    parser.add_argument("--model", required=True, help="ex. AW-UE50 ou AW-UE40WEJ")
     parser.add_argument("--year", type=int, required=True, help="annee de sortie du modele")
     parser.add_argument("--firmware", help="lu sur la camera si absent")
     parser.add_argument("--preset", type=int, choices=range(1, 101), metavar="1-100",

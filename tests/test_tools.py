@@ -32,6 +32,7 @@ class FakeCamera:
         self.presets, self.recalled = {}, "00"
         self.names, self.mode, self.tracking, self.mode_since = {"99": "Porte"}, "0", "0", 0
         self.old_firmware, self.notify_port = False, None
+        self.electronic, self.tally = False, "0"
 
     def advance(self):
         now = time.monotonic()
@@ -57,7 +58,27 @@ class FakeCamera:
             self.advance()
             return self.answer(command, camera)
 
+    def answer_ue4(self, c, camera):
+        """Ce que l'AW-UE4 fait autrement, d'apres sa specification. None : comme les autres."""
+        if camera:
+            return {"QID": "OID:AW-UE4", "QSV": "OSV:V01.05"}.get(c, "ER1:" + c[:3])
+        if c in ("GZ", "QSV") or re.match("F[0-9]|UPVS", c):
+            return "eR1:" + c
+        if c == "AXZ":
+            return "axz%03X" % round(self.zoom)
+        if re.fullmatch("DA[01]?", c) and self.on and time.monotonic() >= self.boot:
+            if len(c) == 3:
+                self.tally = c[2]
+                self.push("dA" + self.tally)
+            return "dA" + self.tally
+        if c.startswith(("PTS", "APC")) and len(c) > 3 and self.on and self.zoom <= 0x555:
+            return "p" + c[1:] if c[0] == "P" else "a" + c[1:]       # rien a deplacer en grand angle
+        return None
+
     def answer(self, c, camera):
+        special = self.answer_ue4(c, camera) if self.electronic else None
+        if special:
+            return special
         if camera:
             if c == "QID":
                 return "OID:AW-UE50"
@@ -213,6 +234,28 @@ class ToolsTest(unittest.TestCase):
         result = self.run_test(preset=None, power=False)
         self.assertEqual("refused ER1", result["commands"]["Tracking status"])
         self.assertNotIn("Tracking start", result["commands"])
+
+    def test_electronic_camera(self):
+        fake = self.server.camera
+        fake.electronic, fake.pan, fake.zoom = True, 0x8000, 0x555
+        result = self.run_test(model="aw-ue4wg")
+        self.assertEqual(("AW-UE4", "AW-UE4WG", "V01.05"),
+                         (result["model"], result["reference"], result["firmware"]))
+        for name in ("Pan/Tilt", "Position absolute", "Zoom", "Zoom position", "Notifications", "Tally",
+                     "Preset save", "Preset recall", "Power On", "Standby"):
+            self.assertEqual("ok", result["commands"][name], name)
+        for name in ("Auto focus", "Tracking status", "Preset name"):
+            self.assertNotIn(name, result["commands"])
+        self.assertEqual((0x555, "0"), (round(fake.zoom), fake.tally))
+        self.assertAlmostEqual(0x8000, fake.pan, delta=0x20)
+        with self.assertRaises(SystemExit):
+            self.run_test(model="AW-UE4", connection="rs422")
+
+    def test_references(self):
+        models = json.loads((ROOT / "models.json").read_text(encoding="utf-8"))
+        for name, expected in (("AW-UE40WEJ", "AW-UE40"), ("aw-ue4w", "AW-UE4"), ("AW-UE50", "AW-UE50"),
+                               ("AW-UE150K", "AW-UE150"), ("AW-HE40", "AW-HE40")):
+            self.assertEqual(expected, ptz_test.base_model(name, models)[0])
 
     def test_wrong_password(self):
         with self.assertRaises(SystemExit):

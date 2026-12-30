@@ -14,6 +14,7 @@ Ce n'est pas un « Crestron Driver » au sens du SDK : le SDK V1 n'a pas de type
 
 | Modèle | Classe | Pause entre commandes | Noms de presets | Suivi automatique |
 |---|---|---|---|---|
+| AW-UE4 | `AwUe4Camera` | 130 ms | non | non |
 | AW-UE20 | `AwUe20Camera` | 40 ms | non | non |
 | AW-UE30 | `AwUe30Camera` | 40 ms | oui | oui |
 | AW-UE40 | `AwUe40Camera` | 40 ms | oui | oui |
@@ -24,7 +25,16 @@ Ce n'est pas un « Crestron Driver » au sens du SDK : le SDK V1 n'a pas de type
 | AW-UE150 | `AwUe150Camera` | 40 ms | oui | non |
 | AW-UE160 | `AwUe160Camera` | 16 ms | oui | oui |
 
-Ces valeurs viennent des spécifications Panasonic. Pour l'AW-UE160, le démarrage du suivi reste à confirmer. Chaque driver est un projet du dossier `drivers/`, et plusieurs modèles peuvent servir dans un même programme.
+Les lettres après le nom indiquent la couleur (W blanc, K noir) et la zone de vente : une **AW-UE40WEJ** utilise le driver AW-UE40, une AW-UE4WG le driver AW-UE4.
+
+L'**AW-UE4** est une caméra fixe, qui se recadre dans l'image :
+
+- pan et tilt demandent d'avoir zoomé ;
+- IP uniquement, pas de RS-422 ;
+- focus fixe et pas de vitesse de preset : ces fonctions sont refusées par le driver, sans envoi à la caméra ;
+- sa spécification ne donne pas de pause entre commandes : 130 ms est une valeur prudente, à confirmer.
+
+Les autres valeurs viennent des spécifications Panasonic. Pour l'AW-UE160, le démarrage du suivi reste à confirmer. Chaque driver est un projet du dossier `drivers/`, et plusieurs modèles peuvent servir dans un même programme.
 
 Pour ajouter un modèle ou corriger un temps, modifier `models.json` puis lancer :
 

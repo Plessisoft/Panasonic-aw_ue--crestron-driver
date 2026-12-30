@@ -20,10 +20,11 @@ Disponible dès le premier test. Permettra de comparer les générations de cam�
 
 ## Avancement par modèle et par connexion
 
-Date du dernier test, ou « à tester ».
+Date du dernier test, « à tester », ou — si la caméra n'a pas cette connexion.
 
 | Modèle | Année | IP | RS-422 |
 |---|---|---|---|
+| AW-UE4 | — | à tester | — |
 | AW-UE20 | — | à tester | à tester |
 | AW-UE30 | — | à tester | à tester |
 | AW-UE40 | — | à tester | à tester |

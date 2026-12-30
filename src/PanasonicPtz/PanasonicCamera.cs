@@ -150,14 +150,17 @@ namespace PanasonicPtz
         public void Zoom(int speed) { Drive("Z", Speed(speed), speed == 0); }
 
         /// <summary>Vitesse de -49 (pres) a 49 (loin). 0 : arret. Refuse en autofocus.</summary>
-        public void Focus(int speed) { Drive("F", Speed(speed), speed == 0); }
+        public void Focus(int speed)
+        {
+            if (!Missing(!_model.IsElectronic, "focus")) Drive("F", Speed(speed), speed == 0);
+        }
 
         /// <summary>Arrete pan, tilt, zoom et focus.</summary>
         public void Stop()
         {
             Move(0, 0);
             Zoom(0);
-            if (!AutoFocus) Focus(0);
+            if (!AutoFocus && !_model.IsElectronic) Focus(0);
         }
 
         /// <summary>Position centrale.</summary>
@@ -309,13 +312,20 @@ namespace PanasonicPtz
         public void SetPresetSpeed(int value)
         {
             Check(value, 250, 999, "value");
+            if (Missing(!_model.IsElectronic, "vitesse des presets")) return;
             Send("UPVS" + value.ToString("D3"));
         }
 
-        public void SetAutoFocus(bool on) { Send("OAF:" + (on ? "1" : "0"), true); }
+        public void SetAutoFocus(bool on)
+        {
+            if (!Missing(!_model.IsElectronic, "focus")) Send("OAF:" + (on ? "1" : "0"), true);
+        }
 
         /// <summary>Mise au point unique, en focus manuel.</summary>
-        public void PushAutoFocus() { Send("OSE:69:1", true); }
+        public void PushAutoFocus()
+        {
+            if (!Missing(!_model.IsElectronic, "focus")) Send("OSE:69:1", true);
+        }
 
         public void SetTally(bool on) { Send("DA" + (on ? "1" : "0")); }
 
@@ -418,7 +428,8 @@ namespace PanasonicPtz
         /// <summary>Un cycle : alimentation, puis le reste si la camera est allumee.</summary>
         private Command NextPoll()
         {
-            string[] queries = TrackingSupported
+            string[] queries = _model.IsElectronic ? new[] { "O", "S", "APC", "AXZ" }
+                : TrackingSupported
                 ? new[] { "O", "S", "APC", "GZ", "@QAF", "@QSL:B6", "@QSL:BB" }
                 : new[] { "O", "S", "APC", "GZ", "@QAF" };
             if (_pollIndex >= queries.Length) _pollIndex = 0;
@@ -512,7 +523,7 @@ namespace PanasonicPtz
             _log("en ligne");
             TrackingSupported = _model.HasTracking;      // le firmware a pu changer
             Send("QID", true);
-            Send("QSV", false);
+            Send("QSV", _model.IsElectronic);
             if (_updates != null)
             {
                 try
@@ -561,6 +572,7 @@ namespace PanasonicPtz
                 TiltPosition = Hex(message.Substring(7, 4), TiltPosition);
             }
             else if (message.StartsWith("gz")) ZoomPosition = Hex(message.Substring(2), ZoomPosition);
+            else if (message.StartsWith("axz")) ZoomPosition = Hex(message.Substring(3), ZoomPosition);
             else if (message.StartsWith("OAF:")) AutoFocus = message == "OAF:1";
             else if (message.StartsWith("OSL:B6:"))
             {
@@ -579,6 +591,7 @@ namespace PanasonicPtz
             else if (message.StartsWith("dA")) Tally = message == "dA1";
             else if (message.StartsWith("OID:")) Model = message.Substring(4);
             else if (message.StartsWith("qSV") && message.Length > 4) Firmware = message.Substring(4);
+            else if (message.StartsWith("OSV:")) Firmware = message.Substring(4);
             else changed = false;
 
             if (changed) Notify();
